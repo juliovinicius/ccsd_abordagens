@@ -1,0 +1,63 @@
+; ============================================================================
+;  ccsd_abordagens - configuracao
+; ----------------------------------------------------------------------------
+;  Copie este arquivo como "config.ini" e deixe-o NA MESMA PASTA do
+;  executavel (ccsd_abordagens.exe). Caminhos relativos sao resolvidos a
+;  partir dessa pasta. Linhas iniciadas por ";" sao comentarios.
+;  Salve o arquivo em UTF-8.
+; ============================================================================
+
+[caminhos]
+; Pasta que contem as pastas de mes (2026.11, 2026.12, ...) com as bases CRM.
+raiz_disparos = V:\Comercial\CRM\2. Campanhas\2. Disparo de Campanhas
+
+; Pastas de trabalho da automacao (criadas automaticamente se nao existirem).
+pasta_retornos = retornos
+pasta_processados = processados
+pasta_nao_identificados = nao_identificados
+pasta_backups = backups
+pasta_logs = logs
+
+[comportamento]
+; Copia a base CRM para pasta_backups antes de alterar. Mantenha "true":
+; o openpyxl reescreve o arquivo e pode descartar graficos/imagens/macros.
+backup = true
+
+; Nota minima (0 a 1) para um candidato aparecer no menu de escolha manual.
+limiar_similaridade = 0.6
+
+; Se a pasta do mes da data do retorno nao existir, varre todas as pastas AAAA.MM.
+buscar_todos_os_meses = true
+
+; Padrao do nome da pasta de mes. Use {ano} e {mes} (mes com 2 digitos).
+padrao_pasta_mes = {ano}.{mes}
+
+; Extensoes aceitas na pasta de retornos.
+extensoes_retorno = .csv, .txt
+
+; INFO (normal) ou DEBUG (detalhado, para investigar problemas).
+nivel_log = INFO
+
+[nomes]
+; Tokens ignorados ao comparar nomes de arquivo (retorno x base CRM).
+; Hashes hexadecimais longos e o timestamp final sao descartados automaticamente.
+tokens_ruido = EXTRACAO, EXTRACTION, CA, DISPARO, DISPAROS, DISPAROSF, SF, BASE,
+    BASES, CAMPANHA, RETORNO, ABORDAGEM, PUBLICO, FINAL, V1, V2, COPIA, XLSX, CSV
+
+[colunas]
+; Nomes aceitos para cada coluna (comparados sem acento, sem espacos e sem caixa).
+cpf = CPF, CPFS, CPF_CLIENTE, NUMCPF, NRCPF, DOCUMENTO
+disparo = DISPARO, GRUPO_DISPARO, TIPO_DISPARO, SPLIT
+grupo = GRUPO, GRUPO_ABORDAGEM, RESULTADO, ABORDAGEM
+; Coluna do arquivo de retorno com os CPFs abordados.
+idpessoa = IDPESSOA, ID_PESSOA, IDPESSOAS, CPF
+
+[textos]
+; Valores gravados na coluna GRUPO.
+com_abordagem = COM ABORDAGEM
+sem_abordagem = SEM ABORDAGEM
+controle = CONTROLE
+
+; Valores aceitos na coluna DISPARO para cada grupo.
+valores_acao = ACAO, ACOES, A, TARGET, TESTE
+valores_controle = CONTROLE, CONTROL, C, CG

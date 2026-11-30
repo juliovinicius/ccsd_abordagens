@@ -1,0 +1,117 @@
+"""Testes de caminho longo, bloqueio e arquivamento."""
+
+from __future__ import annotations
+
+import sys
+from datetime import date
+
+import pytest
+
+from ccsd_abordagens import arquivos
+
+so_windows = pytest.mark.skipif(sys.platform != "win32", reason="específico do Windows")
+
+
+@so_windows
+def test_prefixo_de_caminho_longo_e_aplicado(tmp_path):
+    assert arquivos.longo(tmp_path / "a.csv").startswith("\\\\?\\")
+    assert arquivos.longo("\\\\?\\C:\\ja\\estendido") == "\\\\?\\C:\\ja\\estendido"
+
+
+@so_windows
+def test_caminho_unc_recebe_o_prefixo_correto():
+    assert arquivos.longo("\\\\servidor\\share\\base.xlsx") == (
+        "\\\\?\\UNC\\servidor\\share\\base.xlsx"
+    )
+
+
+def test_move_arquivo_em_caminho_acima_de_260_caracteres(tmp_path):
+    """O caso real: raiz de rede longa + nome de extração longo."""
+    profunda = tmp_path
+    for parte in ("UNID1000_Comercial_Regiao", "Gestao", "CRM e MKT", "CRM"):
+        profunda = profunda / parte
+    profunda = profunda / "2. Campanhas" / "2. Disparo de Campanhas" / "Automação - Abordagens"
+    origem = profunda / "retornos"
+    origem.mkdir(parents=True)
+
+    nome = (
+        "EXTRACAO_7c1e4d75cf28a0cd859f78ed_DISPAROSF-FINPAY-ATIVACAO-SEGMENTO-ESPECIAL"
+        "-02-20261130_CA_30_11_2026_15_15_22.csv"
+    )
+    arquivo = origem / nome
+    with open(arquivos.longo(arquivo), "w", encoding="utf-8") as fluxo:
+        fluxo.write("IDPESSOA\n12345678909\n")
+
+    destino = arquivos.arquivar_retorno(arquivo, profunda / "processados", date(2026, 11, 30))
+
+    assert len(str(destino)) > 260
+    assert arquivos.existe(destino)
+    assert not arquivos.existe(arquivo)
+
+
+def test_nome_ja_existente_recebe_sufixo(tmp_path):
+    origem = tmp_path / "retornos"
+    origem.mkdir()
+    destino = tmp_path / "processados"
+    for _ in range(2):
+        arquivo = origem / "ret.csv"
+        arquivo.write_text("x", encoding="utf-8")
+        arquivos.mover_para(arquivo, destino)
+
+    assert sorted(p.name for p in destino.iterdir()) == ["ret.csv", "ret_1.csv"]
+
+
+def test_backup_vai_para_subpasta_do_dia(tmp_path):
+    arquivo = tmp_path / "base.xlsx"
+    arquivo.write_bytes(b"planilha")
+
+    copia = arquivos.fazer_backup(arquivo, tmp_path / "backups", date(2026, 11, 30))
+
+    assert copia == tmp_path / "backups" / "2026-11-30" / "base.xlsx"
+    assert copia.read_bytes() == b"planilha"
+    assert arquivo.exists()
+
+
+def test_bloqueio_do_excel_e_detectado(tmp_path):
+    arquivo = tmp_path / "base.xlsx"
+    arquivo.write_bytes(b"planilha")
+    assert arquivos.em_uso(arquivo) == (False, "")
+
+    (tmp_path / "~$base.xlsx").write_bytes(b"lock")
+    bloqueado, motivo = arquivos.em_uso(arquivo)
+
+    assert bloqueado
+    assert "Excel" in motivo
+    with pytest.raises(arquivos.ArquivoEmUso):
+        arquivos.garantir_gravavel(arquivo)
+
+
+def test_arquivo_inexistente_nao_e_gravavel(tmp_path):
+    bloqueado, motivo = arquivos.em_uso(tmp_path / "nao_existe.xlsx")
+
+    assert bloqueado
+    assert motivo
+
+
+def test_listagem_enxerga_arquivo_com_caminho_longo(tmp_path):
+    """Path.glob/is_file devolvem False em silencio acima de 260 caracteres."""
+    pasta = tmp_path
+    for parte in ("nivel-de-pasta-bem-comprido-para-esticar-o-caminho",) * 3:
+        pasta = pasta / parte
+    import os
+
+    os.makedirs(arquivos.longo(pasta))
+    nome = "EXTRACAO_7c1e4d75cf28a0cd859f78ed_DISPAROSF-FINPAY-ATIVACAO-02-20261130.csv"
+    with open(arquivos.longo(pasta / nome), "w", encoding="utf-8") as fluxo:
+        fluxo.write("IDPESSOA\n12345678909\n")
+    assert len(str(pasta / nome)) > 260
+
+    encontrados = arquivos.listar_arquivos(tmp_path, recursivo=True)
+
+    assert [c.name for c in encontrados] == [nome]
+    assert [c.name for c in arquivos.listar_arquivos(pasta)] == [nome]
+
+
+def test_listagem_de_pasta_inexistente_devolve_vazio(tmp_path):
+    assert arquivos.listar_arquivos(tmp_path / "nao_existe") == []
+    assert arquivos.listar_pastas(tmp_path / "nao_existe") == []

@@ -1,0 +1,31 @@
+# Ambiente virtual / build
+.venv/
+venv/
+build/
+dist/
+*.spec
+__pycache__/
+*.py[cod]
+
+# Configuração local (contém caminhos de rede do ambiente)
+config.ini
+
+# Logs e artefatos de execução
+logs/
+*.log
+historico.csv
+
+# Dados reais: nunca versionar bases de clientes (CPF)
+exemplos/retornos/*
+exemplos/crm_nao_preenchidas/*
+exemplos/crm_preenchidas/*
+!exemplos/**/.gitkeep
+sandbox/
+
+# Temporários do Excel / Windows
+~$*
+Thumbs.db
+desktop.ini
+
+# Pytest
+.pytest_cache/

@@ -1,0 +1,201 @@
+# ccsd_abordagens
+
+Preenchimento automático da coluna `GRUPO` das bases CRM de disparo, cruzando-as
+com os arquivos de retorno da ferramenta de disparo.
+
+O que antes era feito à mão, base por base, passa a ser um duplo clique: o
+programa descobre sozinho qual retorno pertence a qual base CRM (pelo nome dos
+arquivos), classifica cada CPF, mostra um resumo, pede confirmação e grava.
+
+| Situação da linha | Valor gravado em `GRUPO` |
+|---|---|
+| `DISPARO` = Controle | `CONTROLE` |
+| `DISPARO` = Ação **e** CPF presente no retorno | `COM ABORDAGEM` |
+| `DISPARO` = Ação **e** CPF ausente do retorno | `SEM ABORDAGEM` |
+
+---
+
+## Parte 1 — Para o analista
+
+### Como usar no dia a dia
+
+1. Exporte os arquivos de abordagem na plataforma de disparo (um por campanha).
+2. Copie os `.csv` exportados para a pasta **`retornos`**, dentro de
+   `...\2. Disparo de Campanhas\Automação - Abordagens\`.
+3. Dê duplo clique em **`ccsd_abordagens.exe`** (na mesma pasta).
+4. Confira o resumo na tela e responda `S` para gravar.
+5. Pronto. Os retornos já usados vão para `processados\<data>\`.
+
+Não é preciso instalar Python nem nada: o executável já traz tudo dentro dele.
+
+### O que aparece na tela
+
+```
+==============================================================================
+ Resumo do que será gravado
+==============================================================================
+Base CRM                                         COM     SEM   CONTR   TOTAL
+------------------------------------------------------------------------------
+20261130_DISPARO_ATIVACAO_FINPAY_02.xlsx       1.204     318     402   1.924
+    <- EXTRACAO_7c1e4d75..._CA_30_11_2026_15_15_22.csv  (1.204 CPF(s) no retorno)
+------------------------------------------------------------------------------
+TOTAL (1 base(s))                              1.204     318     402   1.924
+
+Gravar o preenchimento em 1 base(s)? [S/N]:
+```
+
+Se algum retorno não puder ser ligado a uma base com certeza, o programa mostra
+as bases parecidas e pergunta qual é a correta:
+
+```
+ Retorno sem par automático: EXTRACAO_..._DISPAROSF-FINPAY-ATIVACAO-20261130_CA_....csv
+   Assinatura lida ...: 20261130 | ATIVACAO+FINPAY
+   Motivo ............: nenhum par exato
+   Candidatas:
+     1) nota 0.84  FINPAY - Ativação\20261130_DISPARO_ATIVACAO_FINPAY_02.xlsx
+        só na base: 2
+     P) pular (mantém o retorno na pasta de entrada)
+     N) mover o retorno para a pasta nao_identificados
+   Escolha [P/N/1]:
+```
+
+### Pastas usadas
+
+Tudo fica em `...\2. Disparo de Campanhas\Automação - Abordagens\`:
+
+| Pasta | Para que serve |
+|---|---|
+| `retornos\` | Onde **você** coloca os arquivos exportados da ferramenta de disparo |
+| `processados\<data>\` | Retornos que já foram usados com sucesso |
+| `nao_identificados\` | Retornos que você mandou separar por não saber a base |
+| `backups\<data>\` | Cópia de cada base CRM **antes** de ser alterada |
+| `logs\` | `abordagens_<data>.log` (detalhe da execução) e `historico.csv` (uma linha por base processada) |
+
+As bases CRM continuam onde sempre estiveram: `...\2. Disparo de Campanhas\AAAA.MM\<pasta da segmentação>\`.
+
+### Quando algo não é processado
+
+O programa nunca "chuta". Se houver qualquer dúvida, ele **não grava** e deixa o
+arquivo de retorno na pasta `retornos`, para você conferir. Os motivos possíveis:
+
+| Aviso na tela | O que significa | O que fazer |
+|---|---|---|
+| `JA_PREENCHIDA` | A base CRM já tem a coluna `GRUPO` preenchida | Algo saiu diferente do combinado nesse disparo: confira a base à mão. O retorno continua na pasta como sinal de alerta |
+| `EM_USO` | A base está aberta no Excel (por você ou por outra pessoa) | Feche a planilha e rode de novo |
+| `SEM_PAR` | Nenhuma base combina com o nome do retorno | Confira o nome do arquivo exportado e o nome da base |
+| `BASE_EM_CONFLITO` | Dois retornos apontam para a mesma base CRM | Veja qual é o retorno certo e deixe só ele na pasta |
+| `RETORNO_VAZIO` | O arquivo não tem nenhum CPF válido na coluna `IDPESSOA` | Exporte novamente na plataforma |
+| `COLUNAS_FALTANDO` | A base não tem `CPF`, `DISPARO` ou `GRUPO` no cabeçalho | Corrija o cabeçalho da base (linha 1) |
+| `RETORNO_INVALIDO` | O arquivo não pôde ser lido (vazio, sem cabeçalho) | Exporte novamente |
+
+### Dúvidas comuns
+
+- **Posso rodar duas vezes no mesmo dia?** Sim. Os retornos já usados saíram da
+  pasta, então nada é reprocessado.
+- **Dá para ver o que vai acontecer sem gravar?** Sim: abra o Prompt de Comando
+  nessa pasta e rode `ccsd_abordagens.exe --simular`.
+- **Como desfazer?** A base original do dia está em `backups\<data>\`.
+- **A unidade V: não está conectada.** O programa avisa e encerra sem fazer nada;
+  reconecte a unidade de rede e rode de novo.
+
+---
+
+## Parte 2 — Para quem mantém o código
+
+### Estrutura
+
+```
+src/ccsd_abordagens/
+├── app.py          orquestração e interface de console (ponto de entrada real)
+├── config.py       leitura do config.ini e resolução dos caminhos
+├── log.py          log do dia + historico.csv
+├── nomes.py        normalização de texto/CPF e leitura dos nomes de arquivo
+├── pareamento.py   cruzamento retorno x base CRM (nota de similaridade)
+├── retorno.py      leitura dos CSV de retorno (coluna IDPESSOA)
+├── crm.py          leitura/preenchimento/gravação das bases .xlsx
+└── arquivos.py     caminho longo (>260 caracteres), bloqueio, backup, arquivamento
+```
+
+Dependência de produção: apenas `openpyxl`. Todo o resto é biblioteca padrão.
+
+### Ambiente
+
+```powershell
+.\scripts\setup_dev.ps1                 # cria .venv e instala tudo
+.venv\Scripts\python -m pytest          # 77 testes
+.venv\Scripts\python -m ccsd_abordagens --simular --config config.ini.exemplo
+.\scripts\build_exe.ps1                 # roda os testes e gera dist\ccsd_abordagens.exe
+```
+
+### Como o pareamento funciona
+
+Os dois nomes descrevem o mesmo disparo de formas diferentes:
+
+```
+retorno: EXTRACAO_7c1e4d75cf28a0cd859f78ed_DISPAROSF-FINPAY-ATIVACAO-02-20261130_CA_30_11_2026_15_15_22.csv
+base:    20261130_DISPARO_ATIVACAO_FINPAY_02.xlsx
+```
+
+`nomes.analisar()` reduz cada nome a uma **assinatura**:
+
+1. normaliza (maiúsculas, sem acento) e corta o timestamp final (`_30_11_2026_15_15_22`);
+2. descarta ruído (`EXTRACAO`, `DISPARO`, `DISPAROSF`, `CA`, hashes hexadecimais longos...);
+3. separa a data (`20261130`, aceitando também `DDMMAAAA`);
+4. o que resta é o conjunto de tokens, com números sem zero à esquerda (`02` ≡ `2`).
+
+Nos dois casos acima o resultado é `20261130 | ATIVACAO+FINPAY+2`.
+
+`pareamento.procurar()` lista as bases `.xlsx` da pasta do mês da data do retorno
+(recursivo; se a pasta não existir, varre todas as `AAAA.MM`) e pontua cada uma:
+
+```
+nota = 0.7 * Jaccard(tokens) + 0.2 * (data igual) + 0.1 * (afinidade com o nome da subpasta)
+```
+
+Data igual **e** tokens idênticos = par exato, resolvido sem perguntar. Qualquer
+outra coisa (nenhum exato, mais de um exato, dois retornos para a mesma base) vai
+para o menu do console. Nada é gravado por adivinhação.
+
+### Decisões de projeto que valem conhecer
+
+- **Nada de posição fixa.** Colunas são achadas pelo nome normalizado (sem
+  acento/caixa/pontuação), em qualquer ordem; os nomes aceitos estão no
+  `config.ini`, seção `[colunas]`.
+- **Base já preenchida é intocada** e o retorno **não** é arquivado: o arquivo
+  parado em `retornos` é o sinal de que aquele disparo precisa de atenção.
+- **Backup sempre antes de gravar** (`[comportamento] backup`). O `openpyxl`
+  reescreve a planilha e pode descartar o que ele não suporta (gráficos,
+  imagens, tabelas dinâmicas, macros). Confirme nas suas bases reais antes de
+  desligar.
+- **Gravação em dois passos**: salva num `~tmp_...xlsx` na mesma pasta e só então
+  substitui o original com `os.replace`, para que uma queda de rede no meio não
+  deixe a base corrompida.
+- **Caminho longo.** A raiz na rede já tem ~110 caracteres e os nomes das
+  extrações passam de 95; `arquivos.longo()` aplica o prefixo `\\?\` em toda
+  operação de arquivo, senão o Windows falha com "arquivo não encontrado" ao
+  mover para `processados\<data>\`.
+- **CPF normalizado só em memória** (dígitos, 11 posições com zero à esquerda).
+  A célula original nunca é alterada.
+
+### Linha de comando
+
+| Opção | Efeito |
+|---|---|
+| `--simular` | Calcula e mostra tudo, sem alterar nenhum arquivo |
+| `--sem-confirmacao` | Grava sem perguntar; retornos sem par exato são mantidos sem processar |
+| `--sem-pausa` | Não espera `Enter` no final (uso automatizado) |
+| `--config <caminho>` | Usa outro `config.ini` |
+| `--raiz` / `--retornos` | Sobrepõem os caminhos do `config.ini` |
+| `--debug` | Log em nível `DEBUG` |
+
+Códigos de saída: `0` tudo certo · `1` concluído com pendências · `2` falha de
+gravação · `3` erro de configuração · `130` cancelado.
+
+### Validação com arquivos reais
+
+Coloque os arquivos de exemplo em `exemplos/` (veja `exemplos/LEIA-ME.md`) e rode:
+
+```powershell
+.venv\Scripts\python scripts\inspecionar_exemplos.py   # o que a automação enxerga
+.venv\Scripts\python scripts\validar_exemplos.py       # compara com o gabarito
+```
