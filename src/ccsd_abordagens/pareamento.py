@@ -89,8 +89,19 @@ def _jaccard(a: frozenset[str], b: frozenset[str]) -> float:
     return len(a & b) / len(uniao)
 
 
-def pontuar(retorno: Assinatura, base: Assinatura, tokens_ruido=None) -> Candidata:
-    """Calcula a nota de uma base candidata para um retorno."""
+def pontuar(
+    retorno: Assinatura,
+    base: Assinatura,
+    tokens_ruido=None,
+    data_confiavel: bool = True,
+) -> Candidata:
+    """Calcula a nota de uma base candidata para um retorno.
+
+    Com ``data_confiavel=False`` a igualdade de data deixa de ser exigida para
+    o par exato: é o caso do nome truncado pela plataforma, em que a data vem
+    do timestamp de exportação e pode ser de outro dia (ou de outro mês) que a
+    do disparo.
+    """
     data_igual = retorno.data is not None and retorno.data == base.data
     semelhanca = max(
         _jaccard(retorno.tokens, base.tokens),
@@ -111,7 +122,11 @@ def pontuar(retorno: Assinatura, base: Assinatura, tokens_ruido=None) -> Candida
     return Candidata(
         assinatura=base,
         nota=round(nota, 4),
-        exata=bool(data_igual and retorno.tokens and retorno.tokens == base.tokens),
+        exata=bool(
+            retorno.tokens
+            and retorno.tokens == base.tokens
+            and (data_igual or not data_confiavel)
+        ),
         data_igual=data_igual,
         tokens_em_comum=retorno.tokens & base.tokens,
         tokens_so_no_retorno=retorno.tokens - base.tokens,
@@ -145,28 +160,47 @@ def _regex_pasta_de_mes(padrao: str) -> re.Pattern[str]:
     return re.compile(molde)
 
 
-def _pastas_para_buscar(
-    data: date | None, config: Config, data_presumida: bool = False
-) -> list[Path]:
-    """Pastas de mês onde procurar as bases candidatas.
+def _estagios_de_busca(assinatura: Assinatura, config: Config) -> list[list[Path]]:
+    """Pastas de mês a consultar, em ordem crescente de abrangência.
 
-    A da data do retorno e, quando essa data veio do timestamp de exportação
-    (o nome do disparo foi truncado pela plataforma), também a do mês anterior:
-    um retorno exportado dia 01/12 pode ser de uma base de 30/11.
+    Varrer uma pasta de mês na rede custa segundos (são ~200 planilhas), então
+    cada estágio só é consultado se o anterior não resolveu:
+
+    1. o mês da data do retorno;
+    2. o mês anterior, quando a data foi presumida pelo timestamp de
+       exportação (nome truncado pela plataforma) — um retorno exportado em
+       01/12 pode ser de uma base de 30/11;
+    3. todas as pastas de mês, como último recurso.
     """
-    pastas: list[Path] = []
+    estagios: list[list[Path]] = []
+    data = assinatura.data
     if data is not None:
-        candidatas = [(data.year, data.month)]
-        if data_presumida:
+        do_mes = config.pasta_do_mes(data.year, data.month)
+        if os.path.isdir(longo(do_mes)):
+            estagios.append([do_mes])
+        if assinatura.data_presumida:
             anterior = date(data.year, data.month, 1) - timedelta(days=1)
-            candidatas.append((anterior.year, anterior.month))
-        for ano, mes in candidatas:
-            do_mes = config.pasta_do_mes(ano, mes)
-            if os.path.isdir(longo(do_mes)):
-                pastas.append(do_mes)
-    if not pastas and config.buscar_todos_os_meses:
-        pastas = pastas_de_mes(config)
-    return pastas
+            pasta_anterior = config.pasta_do_mes(anterior.year, anterior.month)
+            if os.path.isdir(longo(pasta_anterior)):
+                estagios.append([pasta_anterior])
+    if config.buscar_todos_os_meses:
+        todas_as_pastas = [p for p in pastas_de_mes(config)]
+        if todas_as_pastas:
+            estagios.append(todas_as_pastas)
+    return estagios
+
+
+def _assinaturas_das_bases(
+    pasta: Path,
+    config: Config,
+    cache_bases: dict[Path, list[Assinatura]] | None,
+) -> list[Assinatura]:
+    if cache_bases is not None and pasta in cache_bases:
+        return cache_bases[pasta]
+    analisadas = [analisar(c, config.tokens_ruido) for c in listar_bases(pasta)]
+    if cache_bases is not None:
+        cache_bases[pasta] = analisadas
+    return analisadas
 
 
 def procurar(
@@ -176,36 +210,50 @@ def procurar(
 ) -> Pareamento:
     """Procura as bases CRM candidatas para um arquivo de retorno."""
     assinatura = analisar(caminho_retorno, config.tokens_ruido)
-    pastas = _pastas_para_buscar(assinatura.data, config, assinatura.data_presumida)
-
-    bases: list[Assinatura] = []
-    for pasta in pastas:
-        if cache_bases is not None and pasta in cache_bases:
-            bases.extend(cache_bases[pasta])
-            continue
-        analisadas = [analisar(c, config.tokens_ruido) for c in listar_bases(pasta)]
-        if cache_bases is not None:
-            cache_bases[pasta] = analisadas
-        bases.extend(analisadas)
-
-    todas = [pontuar(assinatura, base, config.tokens_ruido) for base in bases]
 
     def aproveitaveis(lista: list[Candidata]) -> list[Candidata]:
         return [c for c in lista if c.exata or c.nota >= config.limiar_similaridade]
 
-    # A data é o sinal mais confiável: base e retorno do mesmo disparo a
-    # compartilham. Só se nenhuma base da data servir é que se olha as outras.
-    candidatas = aproveitaveis([c for c in todas if c.data_igual])
-    restrito_por_data = bool(candidatas)
-    if not candidatas:
-        candidatas = aproveitaveis(todas)
+    bases: list[Assinatura] = []
+    vistas: set[Path] = set()
+    pesquisadas: list[Path] = []
+    candidatas: list[Candidata] = []
+    restrito_por_data = False
+
+    for estagio in _estagios_de_busca(assinatura, config):
+        novidade = False
+        for pasta in estagio:
+            if pasta in vistas:
+                continue
+            vistas.add(pasta)
+            pesquisadas.append(pasta)
+            bases.extend(_assinaturas_das_bases(pasta, config, cache_bases))
+            novidade = True
+        if not novidade:
+            continue
+
+        todas = [pontuar(assinatura, base, config.tokens_ruido) for base in bases]
+        # A data é o sinal mais confiável: base e retorno do mesmo disparo a
+        # compartilham. Só se nenhuma base da data servir é que se olha as outras.
+        candidatas = aproveitaveis([c for c in todas if c.data_igual])
+        restrito_por_data = bool(candidatas)
+        if not candidatas:
+            if assinatura.data_presumida:
+                # Nome truncado: a data é a da exportação, não a do disparo.
+                todas = [
+                    pontuar(assinatura, base, config.tokens_ruido, data_confiavel=False)
+                    for base in bases
+                ]
+            candidatas = aproveitaveis(todas)
+        if candidatas:
+            break
 
     candidatas.sort(key=lambda c: (c.exata, c.nota), reverse=True)
 
     return Pareamento(
         assinatura=assinatura,
         candidatas=candidatas,
-        pastas_pesquisadas=tuple(pastas),
+        pastas_pesquisadas=tuple(pesquisadas),
         total_bases=len(bases),
         restrito_por_data=restrito_por_data,
     )

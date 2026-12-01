@@ -254,3 +254,37 @@ def test_nome_sem_relacao_nao_viar_par_automatico(config, ambiente):
     resultado = pareamento.procurar(config.pasta_retornos / retorno, config)
 
     assert resultado.automatico is None
+
+
+def test_busca_nao_varre_o_mes_anterior_quando_o_mes_da_data_resolve(config, ambiente):
+    """Varrer uma pasta de mês na rede custa segundos: só amplia se precisar."""
+    outubro = ambiente["raiz"] / "2026.10"
+    criar_base_crm(outubro / "20261015_DISPARO_ATIVACAO_FINPAY_02.xlsx", [])
+    criar_base_crm(ambiente["mes"] / "20261130_DISPARO_ATIVACAO_FINPAY_02.xlsx", [])
+
+    nome = (
+        "EXTRACAO_abc123def4567890_DISPAROSF-FINPAY-ATIVACAO-02-2026"
+        "_30_11_2026_15_15_22.csv"
+    )
+    resultado = pareamento.procurar(config.pasta_retornos / nome, config)
+
+    assert resultado.assinatura.data_presumida
+    assert resultado.automatico is not None
+    assert resultado.pastas_pesquisadas == (ambiente["mes"],)
+
+
+def test_busca_amplia_para_o_mes_anterior_na_virada_de_mes(config, ambiente):
+    """Retorno exportado em 01/12 pode ser de uma base de 30/11."""
+    dezembro = ambiente["raiz"] / "2026.12"
+    dezembro.mkdir()
+    base = criar_base_crm(ambiente["mes"] / "20261130_DISPARO_ATIVACAO_FINPAY_02.xlsx", [])
+
+    nome = (
+        "EXTRACAO_abc123def4567890_DISPAROSF-FINPAY-ATIVACAO-02-2026"
+        "_01_12_2026_08_30_00.csv"
+    )
+    resultado = pareamento.procurar(config.pasta_retornos / nome, config)
+
+    assert resultado.automatico is not None
+    assert resultado.automatico.caminho == base
+    assert ambiente["mes"] in resultado.pastas_pesquisadas

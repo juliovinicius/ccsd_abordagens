@@ -140,9 +140,22 @@ def localizar_config(explicito: str | Path | None = None) -> Path | None:
 
 
 def carregar(caminho: str | Path | None = None) -> Config:
-    """Monta a :class:`Config` a partir do ini (ou só com os padrões)."""
-    base = pasta_da_aplicacao()
+    """Monta a :class:`Config` a partir do ini (ou só com os padrões).
+
+    Caminhos relativos são resolvidos a partir da **pasta do próprio
+    config.ini**, não da pasta do executável. É o que permite manter o
+    executável na máquina do analista (o EDR da empresa apaga executáveis na
+    unidade de rede) com as pastas de trabalho todas na rede, ao lado do
+    config: basta apontar ``--config`` para o arquivo que está lá.
+    """
     arquivo = localizar_config(caminho)
+    # abspath (e não resolve) para preservar a letra da unidade mapeada: o
+    # analista reconhece "V:\..." e não o caminho UNC do servidor.
+    base = (
+        Path(os.path.abspath(arquivo)).parent
+        if arquivo is not None
+        else pasta_da_aplicacao()
+    )
     avisos: list[str] = []
 
     parser = configparser.ConfigParser(comment_prefixes=(";",), interpolation=None)

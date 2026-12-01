@@ -27,6 +27,9 @@ arquivos), classifica cada CPF, mostra um resumo, pede confirmação e grava.
 5. Pronto. Os retornos já usados vão para `processados\<data>\`.
 
 Não é preciso instalar Python nem nada: o executável já traz tudo dentro dele.
+Ele fica na sua máquina (o antivírus da empresa não permite executável na
+unidade de rede) e o atalho já aponta para a configuração que está na rede —
+veja *Implantação* mais abaixo se precisar instalar em outra máquina.
 
 ### O que aparece na tela
 
@@ -122,7 +125,7 @@ Dependência de produção: apenas `openpyxl`. Todo o resto é biblioteca padrã
 
 ```powershell
 .\scripts\setup_dev.ps1                 # cria .venv e instala tudo
-.venv\Scripts\python -m pytest          # 99 testes
+.venv\Scripts\python -m pytest          # 103 testes
 .venv\Scripts\python -m ccsd_abordagens --simular --config config.ini.exemplo
 .\scripts\build_exe.ps1                 # roda os testes e gera dist\ccsd_abordagens.exe
 ```
@@ -236,6 +239,65 @@ Para recalibrar depois de qualquer mudança na plataforma, mantenha
 
 Códigos de saída: `0` tudo certo · `1` concluído com pendências · `2` falha de
 gravação · `3` erro de configuração · `130` cancelado.
+
+### Implantação
+
+**O executável não pode ficar na unidade de rede.** O EDR corporativo (Trend
+Micro Apex One) apaga qualquer `.exe` colocado em `V:\...` entre 2 e 5 segundos
+depois da cópia, **sem gerar erro**: o `Copy-Item` termina com sucesso e o
+arquivo simplesmente desaparece. Não tente contornar isso renomeando ou
+compactando o binário; se quiser o executável na rede, o caminho é abrir um
+chamado pedindo liberação (informe o SHA-256 do `.exe`).
+
+O arranjo em uso contorna o problema sem violar a política:
+
+| Onde | O que fica |
+|---|---|
+| `%LOCALAPPDATA%\ccsd_abordagens\` (máquina do analista) | `ccsd_abordagens.exe` |
+| `...\2. Disparo de Campanhas\Automação - Abordagens\` (rede) | `config.ini`, `retornos`, `processados`, `nao_identificados`, `backups`, `logs` e o atalho `Abordagens CRM.lnk` |
+
+O atalho chama o executável local passando `--config` com o caminho do
+`config.ini` da rede. Como os caminhos relativos do `config.ini` são resolvidos
+**a partir da pasta do próprio config**, todas as pastas de trabalho ficam na
+rede, compartilhadas pelo time.
+
+Para instalar numa máquina nova:
+
+```powershell
+.\scripts\instalar_local.ps1                      # usa dist\ccsd_abordagens.exe
+.\scripts\instalar_local.ps1 -Exe "<caminho do exe>"
+```
+
+O script copia o executável para `%LOCALAPPDATA%`, cria o atalho na Área de
+Trabalho e (se possível) na pasta de rede. O atalho da rede só funciona em
+máquinas onde essa instalação já foi feita — a distribuição do `.exe` para os
+outros analistas precisa de um canal que permita executáveis, ou da liberação
+pela segurança.
+
+> `instalar_local.ps1` tem acentos e **precisa estar salvo em UTF-8 com BOM**:
+> o Windows PowerShell 5.1 lê `.ps1` sem BOM como ANSI e corrompe o caminho da
+> rede.
+
+### Desempenho na rede
+
+Medido com 11 retornos (~40 MB) contra as 198 planilhas de `2026.11`: **~64
+segundos**. O que domina o tempo é a rede, não o processamento:
+
+- varrer os nomes das planilhas do mês: ~14 s (fica em cache dentro da execução);
+- abrir cada base CRM encontrada: 1 a 11 s, conforme o tamanho (a maior tem
+  97 mil linhas);
+- ler os CSV de retorno da própria pasta de rede.
+
+Três decisões vieram dessa medição:
+
+- **o histórico é gravado em lote**, uma única abertura do `historico.csv` por
+  execução. Gravar linha a linha custava ~3 s por linha na rede (35 s de 165);
+- **a busca é feita em estágios**: só o mês da data do retorno; o mês anterior
+  apenas se a data foi presumida e o primeiro estágio não resolveu; todos os
+  meses como último recurso. Ampliar sempre custava mais 47 s;
+- **não** há pré-leitura "leve" da planilha. Ela aceleraria o caso de base já
+  preenchida, mas obrigaria a ler o arquivo duas vezes no caminho normal, que é
+  o caso dominante.
 
 ### Validação com arquivos reais
 

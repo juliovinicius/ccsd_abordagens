@@ -17,7 +17,7 @@ import os
 import platform
 import socket
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -69,6 +69,8 @@ class Execucao:
     inicio: datetime
     arquivo_log: Path
     arquivo_historico: Path
+    pendentes: list[dict] = field(default_factory=list)
+    """Linhas de histórico ainda não gravadas (ver :func:`gravar_historico`)."""
 
 
 def iniciar(pasta_logs: Path, nivel: str = "INFO") -> tuple[logging.Logger, Execucao]:
@@ -136,8 +138,11 @@ def obter_logger() -> logging.Logger:
 
 
 def registrar_historico(execucao: Execucao, **campos: object) -> None:
-    """Acrescenta uma linha ao ``historico.csv`` (cria o cabeçalho se preciso)."""
-    arquivo = execucao.arquivo_historico
+    """Enfileira uma linha do histórico; a gravação é feita em lote.
+
+    Abrir o CSV na rede uma vez por linha custava segundos por base. As linhas
+    ficam na memória e :func:`gravar_historico` as escreve de uma só vez.
+    """
     linha = {
         "run_id": execucao.run_id,
         "data_hora": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -145,7 +150,15 @@ def registrar_historico(execucao: Execucao, **campos: object) -> None:
         "maquina": execucao.maquina,
     }
     linha.update({chave: campos.get(chave, "") for chave in COLUNAS_HISTORICO if chave not in linha})
+    execucao.pendentes.append(linha)
 
+
+def gravar_historico(execucao: Execucao) -> None:
+    """Grava de uma vez todas as linhas enfileiradas no ``historico.csv``."""
+    if not execucao.pendentes:
+        return
+    arquivo = execucao.arquivo_historico
+    linhas, execucao.pendentes = execucao.pendentes, []
     novo = not os.path.exists(longo(arquivo))
     try:
         os.makedirs(longo(arquivo.parent), exist_ok=True)
@@ -155,13 +168,14 @@ def registrar_historico(execucao: Execucao, **campos: object) -> None:
             )
             if novo:
                 escritor.writeheader()
-            escritor.writerow(linha)
+            escritor.writerows(linhas)
     except OSError as erro:
         obter_logger().warning("Não foi possível gravar o histórico (%s): %s", arquivo, erro)
 
 
 def encerrar(logger: logging.Logger, execucao: Execucao, codigo: int) -> None:
-    """Fecha o log registrando duração e código de saída."""
+    """Grava o histórico pendente e fecha o log, com duração e código de saída."""
+    gravar_historico(execucao)
     duracao = (datetime.now() - execucao.inicio).total_seconds()
     logger.info("=== Fim da execução | código=%s | duração=%.1fs", codigo, duracao)
     for manipulador in list(logger.handlers):

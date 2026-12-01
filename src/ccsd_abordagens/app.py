@@ -555,6 +555,7 @@ def main(argv: list[str] | None = None) -> int:
         resultado = _processar(cfg, args, logger, execucao)
         for item in resultado.itens:
             _historico(execucao, item)
+        log.gravar_historico(execucao)
         _relatorio_final(resultado, cfg, execucao)
         if resultado.cancelado:
             codigo = CODIGO_CANCELADO

@@ -164,3 +164,45 @@ def test_substituir_desiste_e_propaga_mantendo_o_original(tmp_path, monkeypatch)
         arquivos.substituir(origem, destino)
 
     assert destino.read_bytes() == b"antigo"
+
+
+# --------------------------------------------------------------------------- #
+# Configuração: base de resolução dos caminhos relativos
+# --------------------------------------------------------------------------- #
+def test_caminhos_relativos_saem_da_pasta_do_config_nao_do_executavel(tmp_path):
+    """Permite executável local com as pastas de trabalho na rede."""
+    from ccsd_abordagens import config as configuracao
+
+    rede = tmp_path / "rede" / "Automação - Abordagens"
+    rede.mkdir(parents=True)
+    bases = tmp_path / "rede" / "disparos"
+    bases.mkdir()
+    (rede / "config.ini").write_text(
+        "[caminhos]\n"
+        f"raiz_disparos = {bases}\n"
+        "pasta_retornos = retornos\n"
+        "pasta_logs = logs\n",
+        encoding="utf-8",
+    )
+
+    cfg = configuracao.carregar(rede / "config.ini")
+
+    assert cfg.pasta_retornos == rede / "retornos"
+    assert cfg.pasta_logs == rede / "logs"
+    assert cfg.raiz_disparos == bases
+
+
+def test_caminho_absoluto_no_config_e_respeitado(tmp_path):
+    from ccsd_abordagens import config as configuracao
+
+    rede = tmp_path / "automacao"
+    rede.mkdir()
+    outro = tmp_path / "outro_lugar"
+    (rede / "config.ini").write_text(
+        f"[caminhos]\nraiz_disparos = {tmp_path}\npasta_retornos = {outro}\n",
+        encoding="utf-8",
+    )
+
+    cfg = configuracao.carregar(rede / "config.ini")
+
+    assert cfg.pasta_retornos == outro
