@@ -26,10 +26,10 @@ arquivos), classifica cada CPF, mostra um resumo, pede confirmação e grava.
 4. Confira o resumo na tela e responda `S` para gravar.
 5. Pronto. Os retornos já usados vão para `processados\<data>\`.
 
-Não é preciso instalar Python nem nada: o executável já traz tudo dentro dele.
-Ele fica na sua máquina (o antivírus da empresa não permite executável na
-unidade de rede) e o atalho já aponta para a configuração que está na rede —
-veja *Implantação* mais abaixo se precisar instalar em outra máquina.
+Na primeira vez numa máquina nova, o programa avisa se faltar instalar o
+Python (instalação simples, sem precisar de administrador — ele mostra como).
+Fora isso, não há nada a instalar nem a configurar: tudo o que a automação
+precisa está na pasta da rede.
 
 ### O que aparece na tela
 
@@ -95,8 +95,9 @@ arquivo de retorno na pasta `retornos`, para você conferir. Os motivos possíve
 
 - **Posso rodar duas vezes no mesmo dia?** Sim. Os retornos já usados saíram da
   pasta, então nada é reprocessado.
-- **Dá para ver o que vai acontecer sem gravar?** Sim: abra o Prompt de Comando
-  nessa pasta e rode `ccsd_abordagens.exe --simular`.
+- **Dá para ver o que vai acontecer sem gravar?** Sim: use o
+  **`Abordagens CRM (simulacao).bat`**, que mostra tudo e não altera arquivo
+  nenhum.
 - **Como desfazer?** A base original do dia está em `backups\<data>\`.
 - **A unidade V: não está conectada.** O programa avisa e encerra sem fazer nada;
   reconecte a unidade de rede e rode de novo.
@@ -108,6 +109,14 @@ arquivo de retorno na pasta `retornos`, para você conferir. Os motivos possíve
 ### Estrutura
 
 ```
+scripts/
+├── publicar_rede.ps1   publica o pacote na rede (testes + empacotar + copiar)
+├── empacotar.py        gera dist/abordagens.pyz (código + openpyxl num arquivo)
+├── abordagens.bat      lançador publicado como "Abordagens CRM.bat"
+├── build_exe.ps1       executável local (não serve para a rede: ver Implantação)
+├── inspecionar_exemplos.py / validar_exemplos.py
+└── setup_dev.ps1
+
 src/ccsd_abordagens/
 ├── app.py          orquestração e interface de console (ponto de entrada real)
 ├── config.py       leitura do config.ini e resolução dos caminhos
@@ -125,9 +134,10 @@ Dependência de produção: apenas `openpyxl`. Todo o resto é biblioteca padrã
 
 ```powershell
 .\scripts\setup_dev.ps1                 # cria .venv e instala tudo
-.venv\Scripts\python -m pytest          # 103 testes
+.venv\Scripts\python -m pytest          # 106 testes
 .venv\Scripts\python -m ccsd_abordagens --simular --config config.ini.exemplo
-.\scripts\build_exe.ps1                 # roda os testes e gera dist\ccsd_abordagens.exe
+.\scripts\publicar_rede.ps1             # testes + empacota + publica na rede
+.\scripts\build_exe.ps1                 # executável local, opcional (ver Implantação)
 ```
 
 ### Como o pareamento funciona
@@ -242,45 +252,65 @@ gravação · `3` erro de configuração · `130` cancelado.
 
 ### Implantação
 
-**O executável não pode ficar na unidade de rede.** O EDR corporativo (Trend
-Micro Apex One) apaga qualquer `.exe` colocado em `V:\...` entre 2 e 5 segundos
+**Não é possível deixar um executável na unidade de rede.** O EDR corporativo
+apaga qualquer `.exe` de `V:\...` entre 2 e 5 segundos
 depois da cópia, **sem gerar erro**: o `Copy-Item` termina com sucesso e o
 arquivo simplesmente desaparece. Não tente contornar isso renomeando ou
-compactando o binário; se quiser o executável na rede, o caminho é abrir um
-chamado pedindo liberação (informe o SHA-256 do `.exe`).
+compactando o binário — isso é furar o controle, não implantar. Arquivos
+`.py`, `.pyz` e `.bat`, por outro lado, ficam na rede sem problema: o bloqueio
+é sobre binários, não sobre automação.
 
-O arranjo em uso contorna o problema sem violar a política:
+Por isso a automação é publicada como **pacote Python** (`zipapp`), e cada
+analista roda com o Python do próprio perfil:
 
-| Onde | O que fica |
-|---|---|
-| `%LOCALAPPDATA%\ccsd_abordagens\` (máquina do analista) | `ccsd_abordagens.exe` |
-| `...\2. Disparo de Campanhas\Automação - Abordagens\` (rede) | `config.ini`, `retornos`, `processados`, `nao_identificados`, `backups`, `logs` e o atalho `Abordagens CRM.lnk` |
-
-O atalho chama o executável local passando `--config` com o caminho do
-`config.ini` da rede. Como os caminhos relativos do `config.ini` são resolvidos
-**a partir da pasta do próprio config**, todas as pastas de trabalho ficam na
-rede, compartilhadas pelo time.
-
-Para instalar numa máquina nova:
-
-```powershell
-.\scripts\instalar_local.ps1                      # usa dist\ccsd_abordagens.exe
-.\scripts\instalar_local.ps1 -Exe "<caminho do exe>"
+```
+...\2. Disparo de Campanhas\Automação - Abordagens\
+├── Abordagens CRM.bat              <- o analista clica aqui
+├── Abordagens CRM (simulacao).bat  <- mesma coisa, sem gravar
+├── abordagens.pyz                  <- 274 KB: o código + o openpyxl dentro
+├── config.ini
+├── PUBLICADO.txt                   <- versão e data da publicação
+└── retornos\ processados\ nao_identificados\ backups\ logs\
 ```
 
-O script copia o executável para `%LOCALAPPDATA%`, cria o atalho na Área de
-Trabalho e (se possível) na pasta de rede. O atalho da rede só funciona em
-máquinas onde essa instalação já foi feita — a distribuição do `.exe` para os
-outros analistas precisa de um canal que permita executáveis, ou da liberação
-pela segurança.
+O `abordagens.pyz` leva o `openpyxl` dentro de si, então **não** é preciso
+`pip` nem internet na máquina do analista — só o Python.
 
-> `instalar_local.ps1` tem acentos e **precisa estar salvo em UTF-8 com BOM**:
-> o Windows PowerShell 5.1 lê `.ps1` sem BOM como ANSI e corrompe o caminho da
-> rede.
+**Para publicar uma nova versão** (roda os testes, empacota e copia):
+
+```powershell
+.\scripts\publicar_rede.ps1
+.\scripts\publicar_rede.ps1 -Destino "<outra pasta>" -SemTestes
+```
+
+A troca do pacote na rede é feita por renomeação no fim da cópia, para que uma
+queda de rede no meio não deixe a versão em uso quebrada.
+
+**Na máquina de cada analista, só a primeira vez:** instalar o Python (sem
+precisar de administrador). O próprio `.bat` detecta a ausência e explica as
+opções — `winget install Python.Python.3.13`, a Microsoft Store, ou o
+instalador de python.org com *Install for me only*. Nada mais precisa ser
+instalado nem configurado.
+
+Três detalhes do `.bat` que não são óbvios e que se perderiam numa reescrita:
+
+- **`chcp 65001`**: o programa escreve em UTF-8 e, sem trocar a página de
+  código, o duplo clique mostra `conferÃªncia` em vez de `conferência`.
+- **cache local do pacote**: rodar o `.pyz` direto da rede custa caro, porque o
+  Python não pode gravar bytecode dentro do zip e recompila os 193 módulos do
+  openpyxl a cada execução, lendo pela rede (107 s contra 53 s). O `.bat`
+  mantém uma cópia em `%LOCALAPPDATA%\ccsd_abordagens` e a refaz só quando a
+  versão publicada é mais nova.
+- **`-I` (modo isolado)**: ignora `PYTHONPATH` e pacotes do perfil do usuário,
+  para a automação rodar sempre com as bibliotecas que vieram no pacote.
+
+O caminho do executável (`scripts\build_exe.ps1`, `main.py`) continua no
+repositório e funciona para uso local; só não serve para distribuir pela rede
+enquanto a política de bloqueio valer.
 
 ### Desempenho na rede
 
-Medido com 11 retornos (~40 MB) contra as 198 planilhas de `2026.11`: **~64
+Medido com 11 retornos (~40 MB) contra as 198 planilhas de `2026.11`: **~53
 segundos**. O que domina o tempo é a rede, não o processamento:
 
 - varrer os nomes das planilhas do mês: ~14 s (fica em cache dentro da execução);
@@ -288,13 +318,15 @@ segundos**. O que domina o tempo é a rede, não o processamento:
   97 mil linhas);
 - ler os CSV de retorno da própria pasta de rede.
 
-Três decisões vieram dessa medição:
+Quatro decisões vieram dessa medição:
 
 - **o histórico é gravado em lote**, uma única abertura do `historico.csv` por
   execução. Gravar linha a linha custava ~3 s por linha na rede (35 s de 165);
 - **a busca é feita em estágios**: só o mês da data do retorno; o mês anterior
   apenas se a data foi presumida e o primeiro estágio não resolveu; todos os
   meses como último recurso. Ampliar sempre custava mais 47 s;
+- **o pacote é um arquivo só.** Publicar o código como ~400 `.py` soltos levava
+  mais de dez minutos de cópia e repetiria essa latência em cada execução;
 - **não** há pré-leitura "leve" da planilha. Ela aceleraria o caso de base já
   preenchida, mas obrigaria a ler o arquivo duas vezes no caminho normal, que é
   o caso dominante.

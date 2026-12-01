@@ -4,6 +4,7 @@ venv/
 build/
 dist/
 *.spec
+*.pyz
 __pycache__/
 *.py[cod]
 

@@ -66,14 +66,22 @@ def _titulo(texto: str) -> None:
     print(_linha("="))
 
 
-def _perguntar(mensagem: str, opcoes: tuple[str, ...]) -> str:
-    """Lê uma opção do analista; devolve a opção em maiúsculas."""
+def _perguntar(
+    mensagem: str, opcoes: tuple[str, ...], padrao: str | None = None
+) -> str:
+    """Lê uma opção do analista; devolve a opção em maiúsculas.
+
+    Com ``padrao``, apertar Enter escolhe essa opção — para a pergunta de
+    gravar não há padrão, e a resposta tem de ser digitada.
+    """
     aceitas = {o.upper() for o in opcoes}
     while True:
         try:
             resposta = input(mensagem).strip().upper()
         except EOFError:
-            return ""
+            return padrao or ""
+        if not resposta and padrao is not None:
+            return padrao
         if resposta in aceitas:
             return resposta
         print(f"  Opção inválida. Esperado: {', '.join(opcoes)}")
@@ -177,7 +185,9 @@ def _resolver_par(item: Item, cfg: Config, interativo: bool, logger) -> None:
 
     print("     P) pular (mantém o retorno na pasta de entrada)")
     print("     N) mover o retorno para a pasta nao_identificados")
-    escolha = _perguntar(f"   Escolha [{'/'.join(opcoes)}]: ", tuple(opcoes))
+    escolha = _perguntar(
+        f"   Escolha [{'/'.join(opcoes)}] (Enter = pular): ", tuple(opcoes), padrao="P"
+    )
 
     if escolha == "P" or escolha == "":
         item.status = STATUS_PULADO

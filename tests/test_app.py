@@ -223,3 +223,41 @@ def test_raiz_inexistente_para_a_execucao_com_mensagem(config, monkeypatch, caps
 
     assert codigo == app.CODIGO_ERRO_CONFIG
     assert "não foi encontrada" in capsys.readouterr().out
+
+
+def test_enter_no_menu_pula_sem_reclamar_de_opcao_invalida(cenario, monkeypatch, capsys):
+    """Enter é atalho para pular; antes mostrava 'Opção inválida' primeiro."""
+    novo = cenario["retorno"].parent / (
+        "EXTRACAO_aaaabbbbccccdddd9_DISPAROSF-FINPAY-ATIVACAO-20261130"
+        "_CA_30_11_2026_16_00_00.csv"
+    )
+    cenario["retorno"].rename(novo)
+    monkeypatch.setattr("builtins.input", lambda *_: "")
+
+    codigo = app.main(["--sem-pausa"])
+    saida = capsys.readouterr().out
+
+    assert codigo == app.CODIGO_COM_PENDENCIAS
+    assert "Opção inválida" not in saida
+    assert arquivos.existe(novo)
+    assert ler_coluna_grupo(cenario["base"]) == [None, None, None]
+
+
+def test_confirmacao_de_gravacao_nao_aceita_enter(cenario, monkeypatch):
+    """Gravar exige S ou N digitado: Enter não pode gravar por descuido."""
+    respostas = iter(["", "N"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(respostas))
+
+    codigo = app.main(["--sem-pausa"])
+
+    assert codigo == app.CODIGO_CANCELADO
+    assert ler_coluna_grupo(cenario["base"]) == [None, None, None]
+
+
+def test_perguntar_usa_o_padrao_no_enter_e_recusa_resposta_invalida(monkeypatch, capsys):
+    respostas = iter(["", "x", "S"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(respostas))
+
+    assert app._perguntar("? ", ("S", "N"), padrao="P") == "P"
+    assert app._perguntar("? ", ("S", "N")) == "S"
+    assert "Opção inválida" in capsys.readouterr().out
