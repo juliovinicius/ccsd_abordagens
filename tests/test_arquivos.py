@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from datetime import date
+from datetime import datetime
 
 import pytest
 
@@ -42,7 +42,9 @@ def test_move_arquivo_em_caminho_acima_de_260_caracteres(tmp_path):
     with open(arquivos.longo(arquivo), "w", encoding="utf-8") as fluxo:
         fluxo.write("IDPESSOA\n12345678909\n")
 
-    destino = arquivos.arquivar_retorno(arquivo, profunda / "processados", date(2026, 11, 30))
+    destino = arquivos.arquivar_retorno(
+        arquivo, profunda / "processados", datetime(2026, 11, 30, 15, 15, 22)
+    )
 
     assert len(str(destino)) > 260
     assert arquivos.existe(destino)
@@ -61,15 +63,44 @@ def test_nome_ja_existente_recebe_sufixo(tmp_path):
     assert sorted(p.name for p in destino.iterdir()) == ["ret.csv", "ret_1.csv"]
 
 
-def test_backup_vai_para_subpasta_do_dia(tmp_path):
+def test_backup_vai_para_subpasta_da_execucao(tmp_path):
     arquivo = tmp_path / "base.xlsx"
     arquivo.write_bytes(b"planilha")
 
-    copia = arquivos.fazer_backup(arquivo, tmp_path / "backups", date(2026, 11, 30))
+    copia = arquivos.fazer_backup(
+        arquivo, tmp_path / "backups", datetime(2026, 11, 30, 9, 5, 7)
+    )
 
-    assert copia == tmp_path / "backups" / "2026-11-30" / "base.xlsx"
+    assert copia == tmp_path / "backups" / "2026-11-30_09-05-07" / "base.xlsx"
     assert copia.read_bytes() == b"planilha"
     assert arquivo.exists()
+
+
+def test_duas_execucoes_no_mesmo_dia_nao_se_misturam(tmp_path):
+    """Rodar duas vezes no mesmo dia tem que render duas pastas distintas."""
+    origem = tmp_path / "retornos"
+    origem.mkdir()
+    processados = tmp_path / "processados"
+
+    for momento in (datetime(2026, 12, 1, 9, 30, 0), datetime(2026, 12, 1, 16, 45, 12)):
+        arquivo = origem / "retorno_do_disparo.csv"
+        arquivo.write_text(f"IDPESSOA\n{momento:%H%M%S}\n", encoding="utf-8")
+        arquivos.arquivar_retorno(arquivo, processados, momento)
+
+    assert sorted(p.name for p in processados.iterdir()) == [
+        "2026-12-01_09-30-00",
+        "2026-12-01_16-45-12",
+    ]
+    # Mesmo nome de arquivo nas duas rodadas, sem o sufixo "_1" que apareceria
+    # se as duas execuções compartilhassem a pasta do dia.
+    for pasta in processados.iterdir():
+        assert [p.name for p in pasta.iterdir()] == ["retorno_do_disparo.csv"]
+
+
+def test_pasta_da_execucao_usa_o_momento_informado(tmp_path):
+    assert arquivos.pasta_da_execucao(tmp_path, datetime(2026, 12, 1, 0, 0, 0)).name == (
+        "2026-12-01_00-00-00"
+    )
 
 
 def test_bloqueio_do_excel_e_detectado(tmp_path):

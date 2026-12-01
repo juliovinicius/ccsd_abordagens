@@ -402,14 +402,16 @@ def _processar(cfg: Config, args, logger, execucao) -> Resultado:
 
     print()
     for item in prontos:
-        preparo = crm.gravar(item.preparo, cfg)
+        preparo = crm.gravar(item.preparo, cfg, execucao.inicio)
         item.preparo = preparo
         if preparo.status == crm.STATUS_GRAVADO:
             resultado.gravadas += 1
             print(f" [OK] {preparo.nome}")
             logger.info("Base gravada | %s", preparo.caminho)
             try:
-                destino = arquivos.arquivar_retorno(item.caminho, cfg.pasta_processados)
+                destino = arquivos.arquivar_retorno(
+                    item.caminho, cfg.pasta_processados, execucao.inicio
+                )
                 item.acao_arquivo = f"movido para {destino}"
                 logger.info("Retorno arquivado | %s -> %s", item.nome, destino)
             except OSError as erro:
@@ -470,7 +472,10 @@ def _relatorio_final(resultado: Resultado, cfg: Config, execucao) -> None:
     print(f" Log da execução .........: {execucao.arquivo_log}")
     print(f" Histórico (auditoria) ...: {execucao.arquivo_historico}")
     if resultado.gravadas:
-        print(f" Retornos processados em .: {cfg.pasta_processados}")
+        print(
+            " Retornos processados em .: "
+            f"{arquivos.pasta_da_execucao(cfg.pasta_processados, execucao.inicio)}"
+        )
     print(_linha("="))
 
 

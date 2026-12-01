@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 from openpyxl import load_workbook
@@ -226,8 +227,11 @@ def preparar(caminho: str | Path, cpfs_abordados: frozenset[str], config: Config
     return preparo
 
 
-def gravar(preparo: Preparo, config: Config) -> Preparo:
+def gravar(preparo: Preparo, config: Config, momento: datetime | None = None) -> Preparo:
     """Aplica o preenchimento calculado e salva a base CRM.
+
+    ``momento`` é o início da execução, usado para nomear a subpasta do
+    backup, de modo que todas as bases de uma rodada fiquem juntas.
 
     Grava num arquivo temporário na mesma pasta e só então substitui o
     original, para que uma queda de rede no meio não deixe a base corrompida.
@@ -248,7 +252,7 @@ def gravar(preparo: Preparo, config: Config) -> Preparo:
 
     if config.backup:
         try:
-            destino = arquivos.fazer_backup(caminho, config.pasta_backups)
+            destino = arquivos.fazer_backup(caminho, config.pasta_backups, momento)
             preparo.detalhes.append(f"backup: {destino}")
         except OSError as erro:
             preparo.fechar()

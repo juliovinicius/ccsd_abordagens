@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import csv
+import re
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -34,8 +36,13 @@ def cenario(config, ambiente, monkeypatch):
     return {"base": base, "retorno": arquivo_retorno, "config": config}
 
 
-def _hoje() -> str:
-    return date.today().strftime("%Y-%m-%d")
+def _pasta_da_rodada(raiz: Path) -> Path:
+    """A única subpasta de ``raiz``, conferindo o nome ``AAAA-MM-DD_HH-MM-SS``."""
+    subpastas = arquivos.listar_pastas(raiz)
+    assert len(subpastas) == 1, f"esperava uma subpasta em {raiz}, achei {subpastas}"
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}", subpastas[0].name)
+    assert subpastas[0].name.startswith(date.today().strftime("%Y-%m-%d"))
+    return subpastas[0]
 
 
 def _historico(config) -> list[dict]:
@@ -58,8 +65,8 @@ def test_execucao_completa_preenche_arquiva_e_registra(cenario, capsys):
         "CONTROLE",
     ]
     assert not arquivos.existe(cenario["retorno"])
-    assert arquivos.existe(config.pasta_processados / _hoje() / NOME_RETORNO)
-    assert arquivos.existe(config.pasta_backups / _hoje() / cenario["base"].name)
+    assert arquivos.existe(_pasta_da_rodada(config.pasta_processados) / NOME_RETORNO)
+    assert arquivos.existe(_pasta_da_rodada(config.pasta_backups) / cenario["base"].name)
     assert list(config.pasta_logs.glob("abordagens_*.log"))
 
     linhas = _historico(config)

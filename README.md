@@ -22,9 +22,11 @@ arquivos), classifica cada CPF, mostra um resumo, pede confirmação e grava.
 1. Exporte os arquivos de abordagem na plataforma de disparo (um por campanha).
 2. Copie os `.csv` exportados para a pasta **`retornos`**, dentro de
    `...\2. Disparo de Campanhas\Automação - Abordagens\`.
-3. Dê duplo clique em **`ccsd_abordagens.exe`** (na mesma pasta).
+3. Dê duplo clique em **`Abordagens CRM.bat`** (na mesma pasta).
 4. Confira o resumo na tela e responda `S` para gravar.
-5. Pronto. Os retornos já usados vão para `processados\<data>\`.
+5. Pronto. Os retornos já usados vão para `processados\<data>_<hora>\` — uma
+   pasta por execução, com data e hora, para que duas rodadas no mesmo dia não
+   se misturem.
 
 Na primeira vez numa máquina nova, o programa avisa se faltar instalar o
 Python (instalação simples, sem precisar de administrador — ele mostra como).
@@ -69,9 +71,9 @@ Tudo fica em `...\2. Disparo de Campanhas\Automação - Abordagens\`:
 | Pasta | Para que serve |
 |---|---|
 | `retornos\` | Onde **você** coloca os arquivos exportados da ferramenta de disparo |
-| `processados\<data>\` | Retornos que já foram usados com sucesso |
+| `processados\<data>_<hora>\` | Retornos que já foram usados com sucesso, numa pasta por execução |
 | `nao_identificados\` | Retornos que você mandou separar por não saber a base |
-| `backups\<data>\` | Cópia de cada base CRM **antes** de ser alterada |
+| `backups\<data>_<hora>\` | Cópia de cada base CRM **antes** de ser alterada, na pasta da mesma execução |
 | `logs\` | `abordagens_<data>.log` (detalhe da execução) e `historico.csv` (uma linha por base processada) |
 
 As bases CRM continuam onde sempre estiveram: `...\2. Disparo de Campanhas\AAAA.MM\<pasta da segmentação>\`.
@@ -232,9 +234,16 @@ Para recalibrar depois de qualquer mudança na plataforma, mantenha
 - **Caminho longo.** A raiz na rede já tem ~110 caracteres e os nomes das
   extrações passam de 95; `arquivos.longo()` aplica o prefixo `\\?\` em toda
   operação de arquivo, senão o Windows falha com "arquivo não encontrado" ao
-  mover para `processados\<data>\`.
+  mover para `processados\<data>_<hora>\`.
 - **CPF normalizado só em memória** (dígitos, 11 posições com zero à esquerda).
   A célula original nunca é alterada.
+- **Uma pasta por execução, não por dia** (`AAAA-MM-DD_HH-MM-SS`), em
+  `processados` e em `backups`. O carimbo vem de `execucao.inicio` e é passado
+  adiante (`crm.gravar(..., momento)`, `arquivos.arquivar_retorno(..., momento)`),
+  **nunca** de um `datetime.now()` dentro da função: com `now()` por arquivo,
+  os retornos de uma mesma rodada se espalhariam por pastas com segundos
+  diferentes. Antes, com só a data, duas execuções no mesmo dia dividiam a
+  pasta e um retorno repetido virava `arquivo_1`, sem dizer de qual rodada era.
 
 ### Linha de comando
 

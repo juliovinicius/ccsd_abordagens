@@ -3,7 +3,7 @@
 Duas particularidades do ambiente são tratadas aqui:
 
 * **Caminho longo.** A raiz na rede já tem ~110 caracteres e os nomes das
-  extrações passam de 95; somando ``processados\\AAAA-MM-DD\\`` chega-se perto
+  extrações passam de 95; somando ``processados\\AAAA-MM-DD_HH-MM-SS\\`` chega-se perto
   do limite histórico de 260 caracteres do Windows, que faz a operação falhar
   com "arquivo não encontrado". Toda operação de arquivo usa :func:`longo`,
   que aplica o prefixo de caminho estendido (``\\\\?\\``).
@@ -18,7 +18,7 @@ import os
 import shutil
 import sys
 import time
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 
 PREFIXO_LONGO = "\\\\?\\"
@@ -155,20 +155,35 @@ def _mover(origem: Path, destino: Path) -> Path:
     return destino
 
 
-def fazer_backup(caminho: Path, pasta_backups: Path, dia: date | None = None) -> Path:
-    """Copia a base CRM para ``backups/AAAA-MM-DD/`` antes de alterá-la."""
-    dia = dia or date.today()
-    destino_pasta = pasta_backups / dia.strftime("%Y-%m-%d")
+def pasta_da_execucao(raiz: Path, momento: datetime | None = None) -> Path:
+    """Subpasta ``AAAA-MM-DD_HH-MM-SS`` que identifica uma execução.
+
+    A hora entra no nome porque o script é rodado mais de uma vez no mesmo dia
+    (um disparo sai de manhã, outro à tarde; ou uma execução é refeita depois
+    de um ajuste). Com só a data, tudo se misturava numa pasta e dois retornos
+    de nome igual viravam ``arquivo`` e ``arquivo_1``, sem dizer de qual rodada
+    cada um era.
+
+    O ``momento`` deve ser o início da execução, o mesmo para todos os
+    arquivos da rodada — e não ``now()`` a cada arquivo, que espalharia os
+    retornos de uma única execução por pastas com segundos diferentes.
+    """
+    momento = momento or datetime.now()
+    return raiz / momento.strftime("%Y-%m-%d_%H-%M-%S")
+
+
+def fazer_backup(caminho: Path, pasta_backups: Path, momento: datetime | None = None) -> Path:
+    """Copia a base CRM para a pasta da execução em ``backups`` antes de alterá-la."""
+    destino_pasta = pasta_da_execucao(pasta_backups, momento)
     os.makedirs(longo(destino_pasta), exist_ok=True)
     destino = _destino_sem_colisao(destino_pasta, caminho.name)
     shutil.copy2(longo(caminho), longo(destino))
     return destino
 
 
-def arquivar_retorno(caminho: Path, pasta_destino: Path, dia: date | None = None) -> Path:
-    """Move um retorno já consumido para ``processados/AAAA-MM-DD/``."""
-    dia = dia or date.today()
-    destino_pasta = pasta_destino / dia.strftime("%Y-%m-%d")
+def arquivar_retorno(caminho: Path, pasta_destino: Path, momento: datetime | None = None) -> Path:
+    """Move um retorno já consumido para a pasta da execução em ``processados``."""
+    destino_pasta = pasta_da_execucao(pasta_destino, momento)
     os.makedirs(longo(destino_pasta), exist_ok=True)
     return _mover(caminho, _destino_sem_colisao(destino_pasta, caminho.name))
 
