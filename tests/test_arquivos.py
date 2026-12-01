@@ -115,3 +115,52 @@ def test_listagem_enxerga_arquivo_com_caminho_longo(tmp_path):
 def test_listagem_de_pasta_inexistente_devolve_vazio(tmp_path):
     assert arquivos.listar_arquivos(tmp_path / "nao_existe") == []
     assert arquivos.listar_pastas(tmp_path / "nao_existe") == []
+
+
+def test_substituir_tenta_de_novo_quando_o_arquivo_esta_momentaneamente_preso(
+    tmp_path, monkeypatch
+):
+    """Antivírus/rede podem segurar o arquivo por instantes após a gravação."""
+    import os as _os
+
+    origem = tmp_path / "novo.xlsx"
+    destino = tmp_path / "base.xlsx"
+    origem.write_bytes(b"novo")
+    destino.write_bytes(b"antigo")
+
+    original = _os.replace
+    chamadas = {"n": 0}
+
+    def replace_instavel(a, b):
+        chamadas["n"] += 1
+        if chamadas["n"] < 3:
+            raise PermissionError("em uso")
+        return original(a, b)
+
+    monkeypatch.setattr(_os, "replace", replace_instavel)
+    monkeypatch.setattr(arquivos.time, "sleep", lambda _: None)
+
+    arquivos.substituir(origem, destino)
+
+    assert chamadas["n"] == 3
+    assert destino.read_bytes() == b"novo"
+    assert not origem.exists()
+
+
+def test_substituir_desiste_e_propaga_mantendo_o_original(tmp_path, monkeypatch):
+    import os as _os
+
+    origem = tmp_path / "novo.xlsx"
+    destino = tmp_path / "base.xlsx"
+    origem.write_bytes(b"novo")
+    destino.write_bytes(b"antigo")
+
+    monkeypatch.setattr(
+        _os, "replace", lambda a, b: (_ for _ in ()).throw(PermissionError("preso"))
+    )
+    monkeypatch.setattr(arquivos.time, "sleep", lambda _: None)
+
+    with pytest.raises(PermissionError):
+        arquivos.substituir(origem, destino)
+
+    assert destino.read_bytes() == b"antigo"

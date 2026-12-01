@@ -12,6 +12,7 @@ from ccsd_abordagens.nomes import (
     normalizar_cabecalho,
     normalizar_cpf,
     normalizar_texto,
+    similaridade_tokens,
     tokens_de_pasta,
 )
 
@@ -123,3 +124,83 @@ def test_normalizacao_de_cabecalho(entrada, esperado):
 def test_normalizacao_de_texto_remove_acentos_e_sobe_a_caixa():
     assert normalizar_texto(" Ação ") == "ACAO"
     assert normalizar_texto("Controle") == "CONTROLE"
+
+
+# --------------------------------------------------------------------------- #
+# Casos extraídos dos arquivos reais de exemplo
+# --------------------------------------------------------------------------- #
+def test_nome_truncado_pela_plataforma_perde_a_data_mas_usa_a_exportacao():
+    """A plataforma corta o nome do disparo em 40 caracteres e engole a data."""
+    assinatura = analisar(
+        "EXTRACAO_7c1e42c4136df5127a94cd32_DISPAROSF-FINPAY-RENTABILIZACAO-01-20261"
+        "_17_11_2026_11_23_25.csv"
+    )
+
+    assert assinatura.tokens == {"FINPAY", "RENTABILIZACAO", "1"}
+    assert assinatura.data == date(2026, 11, 17)
+    assert assinatura.data_presumida is True
+
+
+def test_resto_de_data_truncada_nao_entra_na_assinatura():
+    assinatura = analisar(
+        "Exportao_de_Pblico_7c1e49318be46c89415b34a9_DISPAROSF-MERCASUL-RENTABILIZACAO-01-202"
+        "_30_11_2026_11_59_27.csv"
+    )
+
+    assert assinatura.tokens == {"MERCASUL", "RENTABILIZACAO", "1"}
+    assert not any(t.startswith("202") for t in assinatura.tokens)
+
+
+def test_prefixo_exportacao_de_publico_e_canal_sao_ruido():
+    assinatura = analisar(
+        "Exportao_de_Pblico_7c1e40a2914bd3f05e72ab10_DISPAROSF-FINPAY-BOASVINDAS-20261117-EMK"
+        "_17_11_2026_10_20_38.csv"
+    )
+
+    assert assinatura.tokens == {"FINPAY", "BOASVINDAS"}
+    assert assinatura.data == date(2026, 11, 17)
+
+
+def test_boilerplate_campaign_da_base_e_ignorado():
+    assert analisar("20261130_DISPARO_CAMPAIGN_ESTÍMULO_MERCASUL_01.xlsx").tokens == {
+        "ESTIMULO",
+        "MERCASUL",
+        "1",
+    }
+
+
+def test_par_real_de_estimulo_tem_assinaturas_identicas():
+    retorno = analisar(
+        "EXTRACAO_7c1e471968c24a672f491287_DISPAROSF-MERCASUL-ESTIMULO-01-20261130_"
+        "_30_11_2026_10_34_48.csv"
+    )
+    base = analisar("20261130_DISPARO_CAMPAIGN_ESTÍMULO_MERCASUL_01.xlsx")
+
+    assert retorno.data == base.data == date(2026, 11, 30)
+    assert retorno.tokens == base.tokens
+
+
+def test_abreviacao_e_juncao_de_palavras_sao_reconhecidas():
+    """ME x MERCASUL e BASE PRE APROVADA x BASEPREAPROVADO."""
+    retorno = analisar(
+        "EXTRACAO_7c1e45f746a028450d27f065_DISPAROSF-BASEPREAPROVADO-MERCASUL-20261"
+        "_18_11_2026_14_22_04.csv"
+    )
+    base = analisar("20261113_DISPARO_CAMPAIGN_BASE PRE APROVADA_ME-01.xlsx")
+    outra = analisar("20261130_DISPARO_CAMPAIGN_ESTÍMULO_MERCASUL_01.xlsx")
+
+    semelhante = similaridade_tokens(retorno.tokens, base.tokens)
+    diferente = similaridade_tokens(retorno.tokens, outra.tokens)
+
+    assert semelhante > 0.7
+    assert semelhante > diferente + 0.2
+
+
+def test_similaridade_premia_o_que_explica_o_retorno():
+    assert similaridade_tokens(frozenset({"A"}), frozenset()) == 0.0
+    assert similaridade_tokens(frozenset(), frozenset({"A"})) == 0.0
+    assert similaridade_tokens(frozenset({"FINPAY", "ATIVACAO"}), frozenset({"FINPAY", "ATIVACAO"})) == 1.0
+    parcial = similaridade_tokens(
+        frozenset({"FINPAY", "RENTABILIZACAO"}), frozenset({"FINPAY", "AVISOVENCD2", "1"})
+    )
+    assert parcial < 0.5

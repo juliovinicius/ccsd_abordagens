@@ -75,15 +75,29 @@ def _detectar_delimitador(amostra: str) -> str:
 
 
 def _localizar_coluna(cabecalho: list[str], nomes_aceitos: tuple[str, ...]) -> int | None:
-    """Índice da primeira coluna cujo nome normalizado está em ``nomes_aceitos``."""
+    """Índice da coluna de CPF do retorno.
+
+    Tenta os nomes configurados e, se nenhum casar, aceita uma coluna cujo nome
+    *contenha* um deles — a exportação traz ``PESSOA_IDPESSOA`` e pode ganhar
+    outros prefixos de entidade sem aviso.
+    """
     normalizados = [normalizar_cabecalho(c) for c in cabecalho]
     for aceito in nomes_aceitos:
         if aceito in normalizados:
             return normalizados.index(aceito)
+    for aceito in nomes_aceitos:
+        if len(aceito) < 6:  # evita casar "CPF" dentro de qualquer coisa
+            continue
+        for indice, nome in enumerate(normalizados):
+            if aceito in nome:
+                return indice
     return None
 
 
-def ler(caminho: str | Path, nomes_idpessoa: tuple[str, ...] = ("IDPESSOA",)) -> Retorno:
+def ler(
+    caminho: str | Path,
+    nomes_idpessoa: tuple[str, ...] = ("PESSOAIDPESSOA", "IDPESSOA"),
+) -> Retorno:
     """Lê um arquivo de retorno e devolve o conjunto de CPFs abordados."""
     caminho = Path(caminho)
     if caminho.suffix.lower() in {".xlsx", ".xlsm"}:

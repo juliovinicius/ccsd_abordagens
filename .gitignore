@@ -20,6 +20,8 @@ exemplos/retornos/*
 exemplos/crm_nao_preenchidas/*
 exemplos/crm_preenchidas/*
 !exemplos/**/.gitkeep
+# pares_esperados.csv tem apenas nomes de arquivo: fica versionado como
+# referencia de calibracao do pareamento.
 sandbox/
 
 # Temporários do Excel / Windows

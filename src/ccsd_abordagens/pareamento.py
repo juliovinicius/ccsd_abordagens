@@ -11,14 +11,14 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
 
 from .arquivos import listar_pastas, longo
 from .config import Config
 from .crm import listar_bases
-from .nomes import Assinatura, analisar, tokens_de_pasta
+from .nomes import Assinatura, analisar, similaridade_tokens, tokens_de_pasta
 
 PESO_TOKENS = 0.7
 PESO_DATA = 0.2
@@ -62,6 +62,8 @@ class Pareamento:
     candidatas: list[Candidata] = field(default_factory=list)
     pastas_pesquisadas: tuple[Path, ...] = field(default=())
     total_bases: int = 0
+    restrito_por_data: bool = False
+    """True quando as candidatas vieram só das bases com a mesma data do retorno."""
 
     @property
     def exatas(self) -> list[Candidata]:
@@ -90,7 +92,10 @@ def _jaccard(a: frozenset[str], b: frozenset[str]) -> float:
 def pontuar(retorno: Assinatura, base: Assinatura, tokens_ruido=None) -> Candidata:
     """Calcula a nota de uma base candidata para um retorno."""
     data_igual = retorno.data is not None and retorno.data == base.data
-    tokens_jaccard = _jaccard(retorno.tokens, base.tokens)
+    semelhanca = max(
+        _jaccard(retorno.tokens, base.tokens),
+        similaridade_tokens(retorno.tokens, base.tokens),
+    )
 
     pasta = tokens_de_pasta(base.caminho, tokens_ruido)
     if retorno.tokens and pasta:
@@ -99,7 +104,7 @@ def pontuar(retorno: Assinatura, base: Assinatura, tokens_ruido=None) -> Candida
         afinidade_pasta = 0.0
 
     nota = (
-        PESO_TOKENS * tokens_jaccard
+        PESO_TOKENS * semelhanca
         + PESO_DATA * (1.0 if data_igual else 0.0)
         + PESO_PASTA * afinidade_pasta
     )
@@ -140,13 +145,25 @@ def _regex_pasta_de_mes(padrao: str) -> re.Pattern[str]:
     return re.compile(molde)
 
 
-def _pastas_para_buscar(data: date | None, config: Config) -> list[Path]:
-    """Pasta do mês da data do retorno; se faltar, todas as pastas de mês."""
+def _pastas_para_buscar(
+    data: date | None, config: Config, data_presumida: bool = False
+) -> list[Path]:
+    """Pastas de mês onde procurar as bases candidatas.
+
+    A da data do retorno e, quando essa data veio do timestamp de exportação
+    (o nome do disparo foi truncado pela plataforma), também a do mês anterior:
+    um retorno exportado dia 01/12 pode ser de uma base de 30/11.
+    """
     pastas: list[Path] = []
     if data is not None:
-        do_mes = config.pasta_do_mes(data.year, data.month)
-        if os.path.isdir(longo(do_mes)):
-            pastas.append(do_mes)
+        candidatas = [(data.year, data.month)]
+        if data_presumida:
+            anterior = date(data.year, data.month, 1) - timedelta(days=1)
+            candidatas.append((anterior.year, anterior.month))
+        for ano, mes in candidatas:
+            do_mes = config.pasta_do_mes(ano, mes)
+            if os.path.isdir(longo(do_mes)):
+                pastas.append(do_mes)
     if not pastas and config.buscar_todos_os_meses:
         pastas = pastas_de_mes(config)
     return pastas
@@ -159,7 +176,7 @@ def procurar(
 ) -> Pareamento:
     """Procura as bases CRM candidatas para um arquivo de retorno."""
     assinatura = analisar(caminho_retorno, config.tokens_ruido)
-    pastas = _pastas_para_buscar(assinatura.data, config)
+    pastas = _pastas_para_buscar(assinatura.data, config, assinatura.data_presumida)
 
     bases: list[Assinatura] = []
     for pasta in pastas:
@@ -171,8 +188,18 @@ def procurar(
             cache_bases[pasta] = analisadas
         bases.extend(analisadas)
 
-    candidatas = [pontuar(assinatura, base, config.tokens_ruido) for base in bases]
-    candidatas = [c for c in candidatas if c.exata or c.nota >= config.limiar_similaridade]
+    todas = [pontuar(assinatura, base, config.tokens_ruido) for base in bases]
+
+    def aproveitaveis(lista: list[Candidata]) -> list[Candidata]:
+        return [c for c in lista if c.exata or c.nota >= config.limiar_similaridade]
+
+    # A data é o sinal mais confiável: base e retorno do mesmo disparo a
+    # compartilham. Só se nenhuma base da data servir é que se olha as outras.
+    candidatas = aproveitaveis([c for c in todas if c.data_igual])
+    restrito_por_data = bool(candidatas)
+    if not candidatas:
+        candidatas = aproveitaveis(todas)
+
     candidatas.sort(key=lambda c: (c.exata, c.nota), reverse=True)
 
     return Pareamento(
@@ -180,4 +207,5 @@ def procurar(
         candidatas=candidatas,
         pastas_pesquisadas=tuple(pastas),
         total_bases=len(bases),
+        restrito_por_data=restrito_por_data,
     )

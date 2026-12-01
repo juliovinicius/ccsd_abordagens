@@ -122,39 +122,85 @@ Dependência de produção: apenas `openpyxl`. Todo o resto é biblioteca padrã
 
 ```powershell
 .\scripts\setup_dev.ps1                 # cria .venv e instala tudo
-.venv\Scripts\python -m pytest          # 77 testes
+.venv\Scripts\python -m pytest          # 99 testes
 .venv\Scripts\python -m ccsd_abordagens --simular --config config.ini.exemplo
 .\scripts\build_exe.ps1                 # roda os testes e gera dist\ccsd_abordagens.exe
 ```
 
 ### Como o pareamento funciona
 
+O pareamento é **exclusivamente pelo nome do arquivo** — o conteúdo nunca decide
+nada (durante a calibração ficou provado que dois disparos diferentes para o
+mesmo público pequeno geram CPFs idênticos, então conteúdo engana).
+
 Os dois nomes descrevem o mesmo disparo de formas diferentes:
 
 ```
-retorno: EXTRACAO_7c1e4d75cf28a0cd859f78ed_DISPAROSF-FINPAY-ATIVACAO-02-20261130_CA_30_11_2026_15_15_22.csv
-base:    20261130_DISPARO_ATIVACAO_FINPAY_02.xlsx
+retorno: EXTRACAO_7c1e471968c24a672f491287_DISPAROSF-MERCASUL-ESTIMULO-01-20261130__30_11_2026_10_34_48.csv
+base:    20261130_DISPARO_CAMPAIGN_ESTÍMULO_MERCASUL_01.xlsx
 ```
 
-`nomes.analisar()` reduz cada nome a uma **assinatura**:
+`nomes.analisar()` reduz cada nome a uma **assinatura** (data + conjunto de tokens):
 
-1. normaliza (maiúsculas, sem acento) e corta o timestamp final (`_30_11_2026_15_15_22`);
-2. descarta ruído (`EXTRACAO`, `DISPARO`, `DISPAROSF`, `CA`, hashes hexadecimais longos...);
+1. normaliza (maiúsculas, sem acento) e corta o timestamp final (`_30_11_2026_10_34_48`);
+2. descarta o ruído: os dois prefixos de exportação (`EXTRACAO_` e
+   `Exportao_de_Pblico_`, este último deixando `DE`/`EXPORTAO`/`PBLICO`), o
+   boilerplate (`DISPAROSF`, `DISPARO`, `CAMPAIGN`, `CAMP`, `CA`), os canais
+   (`SMS`, `EMK`, `PUSH`...) e os hashes hexadecimais longos;
 3. separa a data (`20261130`, aceitando também `DDMMAAAA`);
 4. o que resta é o conjunto de tokens, com números sem zero à esquerda (`02` ≡ `2`).
 
-Nos dois casos acima o resultado é `20261130 | ATIVACAO+FINPAY+2`.
+Nos dois nomes acima o resultado é o mesmo: `20261130 | ESTIMULO+MERCASUL+1`.
 
-`pareamento.procurar()` lista as bases `.xlsx` da pasta do mês da data do retorno
-(recursivo; se a pasta não existir, varre todas as `AAAA.MM`) e pontua cada uma:
+**Truncamento.** A plataforma corta o nome do disparo em 40 caracteres, o que às
+vezes engole a data e deixa um resto (`...-RENTABILIZACAO-01-20261`). Esses
+restos são descartados e a data cai para o timestamp de exportação; quando isso
+acontece, a busca inclui também a pasta do mês anterior, porque um retorno
+exportado em 01/12 pode ser de uma base de 30/11.
+
+**A data filtra, não só pontua.** Nos 10 pares reais da calibração a data bateu
+em 10 de 10. Então só as bases com a mesma data do retorno são consideradas; se
+nenhuma delas servir, a busca reabre para as demais (e o log registra isso).
+
+**Nota de cada candidata:**
 
 ```
-nota = 0.7 * Jaccard(tokens) + 0.2 * (data igual) + 0.1 * (afinidade com o nome da subpasta)
+nota = 0.7 * semelhança + 0.2 * (data igual) + 0.1 * (afinidade com o nome da subpasta)
 ```
 
-Data igual **e** tokens idênticos = par exato, resolvido sem perguntar. Qualquer
-outra coisa (nenhum exato, mais de um exato, dois retornos para a mesma base) vai
-para o menu do console. Nada é gravado por adivinhação.
+A semelhança não exige tokens iguais, porque o padrão real de nomes não é
+uniforme: `ME` x `MERCASUL` (abreviação), `BASE PRE APROVADA` x
+`BASEPREAPROVADO` (junção e flexão), `PREAPROVADOS` x `PREAPROVADO` (plural).
+`nomes.similaridade_tokens()` compara token a token por igualdade, prefixo,
+inclusão e semelhança de cadeia, e pesa principalmente **quanto do retorno a
+base explica** — o nome da base costuma ter tokens a mais.
+
+**Só par exato é automático:** mesma data e tokens idênticos, e uma única base
+assim. Qualquer outra situação (nenhum exato, mais de um exato, dois retornos
+para a mesma base) vai para o menu do console, com as candidatas ranqueadas e a
+diferença de cada uma explicada. Nada é gravado por adivinhação.
+
+### O que os arquivos reais mostraram
+
+A calibração usou 12 bases CRM com gabarito preenchido à mão e 31 retornos
+(`scripts/validar_exemplos.py`). Resultados:
+
+- **Preenchimento: 10 de 10 bases idênticas ao gabarito**, 177.834 linhas, zero
+  divergências — incluindo CPFs gravados como número, com zeros à esquerda.
+- **Pareamento: 10 de 10 pares corretos** — 5 resolvidos automaticamente e 5 com
+  a base certa em primeiro lugar no menu (notas 0,74-0,85 contra 0,53 da 2ª).
+- Estrutura real das bases: aba `Export`, cabeçalho `CPF | GRUPO | DISPARO` na
+  linha 1 (ordem diferente da esperada, por isso a busca é por nome), `DISPARO`
+  com `Ação`/`Controle` e CPF como número inteiro.
+- A coluna de CPF do retorno é **`PESSOA_IDPESSOA`**, não `IDPESSOA` (há também
+  uma `..._PESSOA_PUSH_IDUSERCRM`, que não serve).
+- Um caso não tem solução por nome: a base `AVISOVENCD2_FINPAY_01` e o retorno
+  `FINPAY-RENTABILIZACAO-20261118` não têm nada em comum além de `FINPAY`. Esse
+  tipo de disparo sempre vai ao menu — é o motivo de o menu existir.
+
+Para recalibrar depois de qualquer mudança na plataforma, mantenha
+`exemplos/pares_esperados.csv` atualizado (`retorno;base`) e rode
+`scripts/validar_exemplos.py`.
 
 ### Decisões de projeto que valem conhecer
 

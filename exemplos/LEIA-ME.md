@@ -16,6 +16,16 @@ Para a comparação com o gabarito funcionar, o arquivo em `crm_preenchidas/`
 precisa ter **o mesmo nome** do arquivo correspondente em
 `crm_nao_preenchidas/`.
 
+## pares_esperados.csv
+
+`pares_esperados.csv` (este sim versionado, pois só tem nomes de arquivo) lista
+os pares retorno -> base já confirmados, no formato `retorno;base`. É a
+referência de calibração do pareamento: `scripts/validar_exemplos.py` confere,
+para cada linha, se o nome do arquivo leva à base certa.
+
+Sempre que a plataforma mudar o padrão dos nomes, acrescente os novos pares aqui
+e rode a validação: ela aponta na hora se algum par deixou de ser reconhecido.
+
 ## O que rodar depois de colocar os arquivos
 
 ```powershell

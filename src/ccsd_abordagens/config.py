@@ -58,7 +58,7 @@ class Config:
     pasta_logs: Path
 
     backup: bool = True
-    limiar_similaridade: float = 0.6
+    limiar_similaridade: float = 0.5
     buscar_todos_os_meses: bool = True
     padrao_pasta_mes: str = "{ano}.{mes}"
     extensoes_retorno: tuple[str, ...] = (".csv", ".txt")
@@ -69,7 +69,7 @@ class Config:
     nomes_cpf: tuple[str, ...] = ("CPF",)
     nomes_disparo: tuple[str, ...] = ("DISPARO",)
     nomes_grupo: tuple[str, ...] = ("GRUPO",)
-    nomes_idpessoa: tuple[str, ...] = ("IDPESSOA",)
+    nomes_idpessoa: tuple[str, ...] = ("PESSOAIDPESSOA", "IDPESSOA")
 
     texto_com_abordagem: str = "COM ABORDAGEM"
     texto_sem_abordagem: str = "SEM ABORDAGEM"
@@ -214,7 +214,7 @@ def carregar(caminho: str | Path | None = None) -> Config:
         pasta_backups=_resolver(base, texto(caminhos, "pasta_backups", "backups")),
         pasta_logs=_resolver(base, texto(caminhos, "pasta_logs", "logs")),
         backup=booleano("backup", True),
-        limiar_similaridade=decimal("limiar_similaridade", 0.6),
+        limiar_similaridade=decimal("limiar_similaridade", 0.5),
         buscar_todos_os_meses=booleano("buscar_todos_os_meses", True),
         padrao_pasta_mes=texto(comportamento, "padrao_pasta_mes", "{ano}.{mes}"),
         extensoes_retorno=extensoes or (".csv",),
@@ -223,7 +223,7 @@ def carregar(caminho: str | Path | None = None) -> Config:
         nomes_cpf=nomes_de_coluna("cpf", "CPF"),
         nomes_disparo=nomes_de_coluna("disparo", "DISPARO"),
         nomes_grupo=nomes_de_coluna("grupo", "GRUPO"),
-        nomes_idpessoa=nomes_de_coluna("idpessoa", "IDPESSOA"),
+        nomes_idpessoa=nomes_de_coluna("idpessoa", "PESSOA_IDPESSOA, IDPESSOA"),
         texto_com_abordagem=texto(textos, "com_abordagem", "COM ABORDAGEM"),
         texto_sem_abordagem=texto(textos, "sem_abordagem", "SEM ABORDAGEM"),
         texto_controle=texto(textos, "controle", "CONTROLE"),

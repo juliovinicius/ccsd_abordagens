@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+import time
 from datetime import date
 from pathlib import Path
 
@@ -114,6 +115,25 @@ def garantir_gravavel(caminho: Path) -> None:
     bloqueado, motivo = em_uso(caminho)
     if bloqueado:
         raise ArquivoEmUso(motivo)
+
+
+def substituir(origem: Path, destino: Path, tentativas: int = 4, espera: float = 0.4) -> None:
+    """Troca ``destino`` por ``origem`` de forma atômica, com retentativas.
+
+    Em unidade de rede e com antivírus, o arquivo recém-gravado pode ficar
+    alguns instantes com um handle aberto por outro processo, o que faz o
+    ``os.replace`` falhar por permissão. Na última tentativa o erro é
+    propagado, e aí o original continua intacto.
+    """
+    alvo_origem, alvo_destino = longo(origem), longo(destino)
+    for tentativa in range(1, tentativas + 1):
+        try:
+            os.replace(alvo_origem, alvo_destino)
+            return
+        except PermissionError:
+            if tentativa == tentativas:
+                raise
+            time.sleep(espera * tentativa)
 
 
 def _destino_sem_colisao(pasta: Path, nome: str) -> Path:

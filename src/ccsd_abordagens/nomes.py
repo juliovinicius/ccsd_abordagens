@@ -18,25 +18,40 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
+from difflib import SequenceMatcher
 from pathlib import Path
 
 #: Tokens descartados por padrão (o config.ini pode substituir a lista).
 TOKENS_RUIDO_PADRAO = frozenset(
     {
+        # prefixos da exportacao
         "EXTRACAO",
         "EXTRACTION",
-        "CA",
+        "EXPORTACAO",
+        "EXPORTAO",
+        "PUBLICO",
+        "PBLICO",
+        "DE",
+        # boilerplate do nome do disparo
         "DISPARO",
         "DISPAROS",
         "DISPAROSF",
         "SF",
-        "BASE",
-        "BASES",
+        "CAMPAIGN",
         "CAMPANHA",
+        "CAMP",
+        "CA",
         "RETORNO",
         "ABORDAGEM",
-        "PUBLICO",
         "FINAL",
+        # canais (aparecem no retorno, nunca na base CRM)
+        "SMS",
+        "SM",
+        "EMK",
+        "EMAIL",
+        "PUSH",
+        "WPP",
+        "WHATSAPP",
     }
 )
 
@@ -97,6 +112,16 @@ def formatar_cpf(cpf: str) -> str:
     return f"{cpf[:3]}.{cpf[3:6]}.{cpf[6:9]}-{cpf[9:]}"
 
 
+def _eh_data_truncada(token: str) -> bool:
+    """True para restos de data cortada pelo truncamento do nome (``202``, ``20261``).
+
+    A plataforma corta o nome do disparo em 40 caracteres, o que às vezes
+    engole parte da data: ``...-RENTABILIZACAO-01-20261``. O pedaço que sobra
+    não identifica nada e atrapalharia a comparação.
+    """
+    return 3 <= len(token) <= 7 and token.isdigit() and token.startswith("20")
+
+
 def _eh_hash(token: str) -> bool:
     """True para identificadores hexadecimais longos (ex.: id da extração)."""
     return len(token) >= 16 and all(c in "0123456789ABCDEF" for c in token)
@@ -123,6 +148,51 @@ def _data_de_token(token: str) -> date | None:
         except ValueError:
             continue
     return None
+
+
+def _parear_token(token: str, candidatos: set[str]) -> tuple[str | None, float]:
+    """Melhor correspondência de ``token`` entre ``candidatos``, com nota de 0 a 1.
+
+    A plataforma e o analista escrevem o mesmo disparo de formas diferentes:
+    ``ME`` x ``MERCASUL`` (abreviação), ``BASE PRE APROVADA`` x
+    ``BASEPREAPROVADO`` (junção e flexão). Comparar token a token só por
+    igualdade perderia esses casos.
+    """
+    melhor: tuple[str | None, float] = (None, 0.0)
+    for candidato in candidatos:
+        if token == candidato:
+            return candidato, 1.0
+        menor, maior = sorted((token, candidato), key=len)
+        if len(menor) >= 2 and maior.startswith(menor):
+            nota = 0.9
+        elif len(menor) >= 3 and menor in maior:
+            nota = 0.8
+        else:
+            nota = SequenceMatcher(None, token, candidato).ratio()
+            if nota < 0.85:
+                nota = 0.0
+        if nota > melhor[1]:
+            melhor = (candidato, nota)
+    return melhor
+
+
+def similaridade_tokens(retorno: frozenset[str], base: frozenset[str]) -> float:
+    """Semelhança entre dois conjuntos de tokens, de 0 a 1.
+
+    Mede principalmente **quanto do retorno a base explica** (peso 0.8), com um
+    peso menor (0.2) para o quanto da base foi usado — o nome da base costuma
+    ter tokens a mais, e isso não deve derrubar a nota.
+    """
+    if not retorno or not base:
+        return 0.0
+    disponiveis = set(base)
+    total = 0.0
+    for token in sorted(retorno, key=len, reverse=True):
+        candidato, nota = _parear_token(token, disponiveis)
+        if candidato is not None and nota > 0:
+            disponiveis.discard(candidato)
+            total += nota
+    return 0.8 * (total / len(retorno)) + 0.2 * (total / len(base))
 
 
 @dataclass(frozen=True)
@@ -185,7 +255,7 @@ def analisar(
                 data_campanha = possivel
                 descartados.append(token)
                 continue
-        if token in ruido or _eh_hash(token):
+        if token in ruido or _eh_hash(token) or _eh_data_truncada(token):
             descartados.append(token)
             continue
         tokens.append(_normalizar_token_numerico(token))

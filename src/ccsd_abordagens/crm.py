@@ -266,7 +266,7 @@ def gravar(preparo: Preparo, config: Config) -> Preparo:
         planilha.save(arquivos.longo(temporario))
         planilha.close()
         preparo._planilha = None
-        os.replace(arquivos.longo(temporario), arquivos.longo(caminho))
+        arquivos.substituir(temporario, caminho)
     except Exception as erro:
         preparo.fechar()
         try:

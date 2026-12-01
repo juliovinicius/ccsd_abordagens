@@ -24,7 +24,7 @@ pasta_logs = logs
 backup = true
 
 ; Nota minima (0 a 1) para um candidato aparecer no menu de escolha manual.
-limiar_similaridade = 0.6
+limiar_similaridade = 0.5
 
 ; Se a pasta do mes da data do retorno nao existir, varre todas as pastas AAAA.MM.
 buscar_todos_os_meses = true
@@ -41,8 +41,9 @@ nivel_log = INFO
 [nomes]
 ; Tokens ignorados ao comparar nomes de arquivo (retorno x base CRM).
 ; Hashes hexadecimais longos e o timestamp final sao descartados automaticamente.
-tokens_ruido = EXTRACAO, EXTRACTION, CA, DISPARO, DISPAROS, DISPAROSF, SF, BASE,
-    BASES, CAMPANHA, RETORNO, ABORDAGEM, PUBLICO, FINAL, V1, V2, COPIA, XLSX, CSV
+tokens_ruido = EXTRACAO, EXTRACTION, EXPORTACAO, EXPORTAO, PUBLICO, PBLICO, DE,
+    DISPARO, DISPAROS, DISPAROSF, SF, CAMPAIGN, CAMPANHA, CAMP, CA, RETORNO,
+    ABORDAGEM, FINAL, SMS, SM, EMK, EMAIL, PUSH, WPP, WHATSAPP
 
 [colunas]
 ; Nomes aceitos para cada coluna (comparados sem acento, sem espacos e sem caixa).
@@ -50,7 +51,7 @@ cpf = CPF, CPFS, CPF_CLIENTE, NUMCPF, NRCPF, DOCUMENTO
 disparo = DISPARO, GRUPO_DISPARO, TIPO_DISPARO, SPLIT
 grupo = GRUPO, GRUPO_ABORDAGEM, RESULTADO, ABORDAGEM
 ; Coluna do arquivo de retorno com os CPFs abordados.
-idpessoa = IDPESSOA, ID_PESSOA, IDPESSOAS, CPF
+idpessoa = PESSOA_IDPESSOA, IDPESSOA, ID_PESSOA, IDPESSOAS
 
 [textos]
 ; Valores gravados na coluna GRUPO.
