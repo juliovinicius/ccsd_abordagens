@@ -8,27 +8,57 @@ dist/
 __pycache__/
 *.py[cod]
 
-# Configuração local (contém caminhos de rede do ambiente)
+# Configuracao local (contem caminhos de rede do ambiente)
 config.ini
 
-# Logs e artefatos de execução
+# Segredos: nunca versionar credenciais de nenhum tipo
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+credentials.json
+secrets.json
+
+# Logs e artefatos de execucao
 logs/
 *.log
 historico.csv
+
+# Pastas de trabalho da automacao, quando criadas na raiz do repo.
+# Acontece ao rodar o programa aqui sem config.ini: os padroes de
+# config.py resolvem "retornos", "processados", "nao_identificados" e
+# "backups" a partir da raiz do projeto, e elas se enchem de base real.
+/retornos/
+/processados/
+/nao_identificados/
+/backups/
+sandbox/
 
 # Dados reais: nunca versionar bases de clientes (CPF)
 exemplos/retornos/*
 exemplos/crm_nao_preenchidas/*
 exemplos/crm_preenchidas/*
 !exemplos/**/.gitkeep
-# pares_esperados.csv tem apenas nomes de arquivo: fica versionado como
-# referencia de calibracao do pareamento.
-sandbox/
 
-# Temporários do Excel / Windows
+# Rede de seguranca: nenhuma planilha ou CSV e versionado neste projeto.
+# Vale em qualquer pasta, para que um "git add ." nunca leve base de
+# cliente. O modelo de formato fica em *.csv.exemplo, que nao casa aqui.
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+*.tsv
+
+# Temporarios do Excel / Windows
 ~$*
 Thumbs.db
 desktop.ini
 
 # Pytest
 .pytest_cache/
+
+# Editores
+.vscode/
+.idea/
+*.swp

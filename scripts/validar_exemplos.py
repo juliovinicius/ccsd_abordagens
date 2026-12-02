@@ -148,11 +148,14 @@ def aferir_pareamento(config: Config) -> int:
     if not ARQUIVO_PARES.exists():
         return 0
     with ARQUIVO_PARES.open(encoding="utf-8-sig", newline="") as fluxo:
-        esperados = [
-            (linha["retorno"].strip(), linha["base"].strip())
-            for linha in csv.DictReader(fluxo, delimiter=";")
-            if linha.get("retorno") and linha.get("base")
-        ]
+        # linhas iniciadas por "#" sao comentario (o modelo .exemplo usa isso
+        # para explicar o formato, e o analista pode anotar no arquivo real)
+        uteis = [linha for linha in fluxo if not linha.lstrip().startswith("#")]
+    esperados = [
+        (linha["retorno"].strip(), linha["base"].strip())
+        for linha in csv.DictReader(uteis, delimiter=";")
+        if linha.get("retorno") and linha.get("base")
+    ]
     if not esperados:
         return 0
 

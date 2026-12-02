@@ -7,20 +7,49 @@
 # O pacote leva o openpyxl dentro de si: nao precisa de pip nem de internet na
 # maquina do analista.
 #
+# A pasta de destino nao fica no codigo: o caminho da rede e informacao do
+# ambiente, nao do projeto (este repositorio e publico). Informe por uma das
+# duas vias abaixo, nesta ordem de precedencia.
+#
 # Uso:
-#   .\scripts\publicar_rede.ps1
 #   .\scripts\publicar_rede.ps1 -Destino "V:\...\Automacao - Abordagens"
+#
+#   # ou, para nao repetir o caminho a cada publicacao, uma vez por perfil:
+#   [Environment]::SetEnvironmentVariable(
+#       "CCSD_DESTINO_REDE", "V:\...\Automacao - Abordagens", "User")
+#   # (abra um PowerShell novo depois disso) e entao:
+#   .\scripts\publicar_rede.ps1
 param(
-    [string]$Destino = "V:\Comercial\CRM\2. Campanhas\2. Disparo de Campanhas\Automação - Abordagens",
+    [string]$Destino,
     [switch]$SemTestes
 )
 $ErrorActionPreference = "Stop"
 $raiz = Split-Path -Parent $PSScriptRoot
 Set-Location $raiz
 
-if (-not (Test-Path -LiteralPath $Destino)) {
-    throw "Pasta de destino nao encontrada:`n  $Destino`nConecte a unidade de rede e tente de novo."
+if ($Destino) {
+    $origemDoDestino = "parametro -Destino"
+} elseif ($env:CCSD_DESTINO_REDE) {
+    $Destino = $env:CCSD_DESTINO_REDE
+    $origemDoDestino = "variavel de ambiente CCSD_DESTINO_REDE"
+} else {
+    throw @"
+Pasta de destino nao informada.
+
+Passe o caminho no parametro:
+  .\scripts\publicar_rede.ps1 -Destino "V:\...\Automacao - Abordagens"
+
+Ou guarde-o no seu perfil, uma unica vez, para publicar sem argumentos:
+  [Environment]::SetEnvironmentVariable(
+      "CCSD_DESTINO_REDE", "V:\...\Automacao - Abordagens", "User")
+  (abra um PowerShell novo em seguida)
+"@
 }
+
+if (-not (Test-Path -LiteralPath $Destino)) {
+    throw "Pasta de destino nao encontrada ($origemDoDestino):`n  $Destino`nConecte a unidade de rede e confira o caminho."
+}
+Write-Host "Destino ($origemDoDestino):`n  $Destino" -ForegroundColor DarkGray
 $python = Join-Path $raiz ".venv\Scripts\python.exe"
 if (-not (Test-Path -LiteralPath $python)) {
     throw "Ambiente virtual nao encontrado. Rode primeiro: .\scripts\setup_dev.ps1"

@@ -136,9 +136,9 @@ Dependência de produção: apenas `openpyxl`. Todo o resto é biblioteca padrã
 
 ```powershell
 .\scripts\setup_dev.ps1                 # cria .venv e instala tudo
-.venv\Scripts\python -m pytest          # 106 testes
+.venv\Scripts\python -m pytest          # 108 testes
 .venv\Scripts\python -m ccsd_abordagens --simular --config config.ini.exemplo
-.\scripts\publicar_rede.ps1             # testes + empacota + publica na rede
+.\scripts\publicar_rede.ps1 -Destino "<pasta da rede>"   # publica (ver Implantação)
 .\scripts\build_exe.ps1                 # executável local, opcional (ver Implantação)
 ```
 
@@ -215,7 +215,9 @@ A calibração usou 12 bases CRM com gabarito preenchido à mão e 31 retornos
 
 Para recalibrar depois de qualquer mudança na plataforma, mantenha
 `exemplos/pares_esperados.csv` atualizado (`retorno;base`) e rode
-`scripts/validar_exemplos.py`.
+`scripts/validar_exemplos.py`. Esse arquivo é local e não vai para o
+repositório — os nomes revelam campanhas, parceiros e datas de disparo. O
+modelo do formato é `exemplos/pares_esperados.csv.exemplo`.
 
 ### Decisões de projeto que valem conhecer
 
@@ -262,12 +264,12 @@ gravação · `3` erro de configuração · `130` cancelado.
 ### Implantação
 
 **Não é possível deixar um executável na unidade de rede.** O EDR corporativo
-apaga qualquer `.exe` de `V:\...` entre 2 e 5 segundos
-depois da cópia, **sem gerar erro**: o `Copy-Item` termina com sucesso e o
-arquivo simplesmente desaparece. Não tente contornar isso renomeando ou
-compactando o binário — isso é furar o controle, não implantar. Arquivos
-`.py`, `.pyz` e `.bat`, por outro lado, ficam na rede sem problema: o bloqueio
-é sobre binários, não sobre automação.
+apaga qualquer `.exe` de `V:\...` entre 2 e 5 segundos depois da cópia, **sem
+gerar erro**: o `Copy-Item` termina com sucesso e o arquivo simplesmente
+desaparece. Não tente contornar isso renomeando ou compactando o binário —
+isso é furar o controle, não implantar. Arquivos `.py`, `.pyz` e `.bat`, por
+outro lado, ficam na rede sem problema: o bloqueio é sobre binários, não
+sobre automação.
 
 Por isso a automação é publicada como **pacote Python** (`zipapp`), e cada
 analista roda com o Python do próprio perfil:
@@ -288,9 +290,25 @@ O `abordagens.pyz` leva o `openpyxl` dentro de si, então **não** é preciso
 **Para publicar uma nova versão** (roda os testes, empacota e copia):
 
 ```powershell
-.\scripts\publicar_rede.ps1
+.\scripts\publicar_rede.ps1 -Destino "V:\...\Automação - Abordagens"
 .\scripts\publicar_rede.ps1 -Destino "<outra pasta>" -SemTestes
 ```
+
+A pasta de destino **não está no código**: o caminho da rede é informação do
+ambiente, não do projeto, e este repositório é público. Para não repetir o
+caminho a cada publicação, guarde-o no seu perfil uma única vez e publique sem
+argumentos:
+
+```powershell
+[Environment]::SetEnvironmentVariable(
+    "CCSD_DESTINO_REDE", "V:\...\Automação - Abordagens", "User")
+# abra um PowerShell novo e, daí em diante:
+.\scripts\publicar_rede.ps1
+```
+
+O `-Destino` tem precedência sobre a variável; sem nenhum dos dois o script
+para na hora e explica as duas opções. Em qualquer caso ele imprime o destino
+escolhido e de onde veio, antes de copiar nada.
 
 A troca do pacote na rede é feita por renomeação no fim da cópia, para que uma
 queda de rede no meio não deixe a versão em uso quebrada.

@@ -1,3 +1,8 @@
+# Modelo do pares_esperados.csv - referencia de calibracao do pareamento.
+# Copie este arquivo como "pares_esperados.csv" na mesma pasta e troque as
+# linhas pelos pares reais do seu ambiente. O arquivo real e ignorado pelo
+# git (os nomes de arquivo revelam campanhas, parceiros e datas de disparo).
+# Formato: retorno;base
 retorno;base
 EXTRACAO_7c1e4c64be179fbc748e67dc_DISPAROSF-FINPAY-ATIVACAO-01-20261130_CA_30_11_2026_15_07_18.csv;20261130_DISPARO_ATIVACAO_FINPAY_01.xlsx
 EXTRACAO_7c1e471968c24a672f491287_DISPAROSF-MERCASUL-ESTIMULO-01-20261130__30_11_2026_10_34_48.csv;20261130_DISPARO_CAMPAIGN_ESTÍMULO_MERCASUL_01.xlsx

@@ -1,8 +1,9 @@
 # Arquivos de exemplo
 
 Esta pasta serve para validar a automação contra arquivos reais. **Nada aqui é
-versionado** (o `.gitignore` bloqueia o conteúdo das três subpastas), porque os
-arquivos contêm CPF de clientes.
+versionado** (o `.gitignore` bloqueia o conteúdo das três subpastas, e também
+`*.xlsx` e `*.csv` em qualquer pasta), porque os arquivos contêm CPF de
+clientes.
 
 ## Onde colocar cada coisa
 
@@ -18,10 +19,15 @@ precisa ter **o mesmo nome** do arquivo correspondente em
 
 ## pares_esperados.csv
 
-`pares_esperados.csv` (este sim versionado, pois só tem nomes de arquivo) lista
-os pares retorno -> base já confirmados, no formato `retorno;base`. É a
-referência de calibração do pareamento: `scripts/validar_exemplos.py` confere,
-para cada linha, se o nome do arquivo leva à base certa.
+`pares_esperados.csv` lista os pares retorno -> base já confirmados, no formato
+`retorno;base`. É a referência de calibração do pareamento:
+`scripts/validar_exemplos.py` confere, para cada linha, se o nome do arquivo
+leva à base certa. Linhas iniciadas por `#` são comentário.
+
+**Também não é versionado.** Mesmo sem CPF, os nomes dos arquivos revelam quais
+campanhas foram disparadas, para quais parceiros e em que datas. O que vai no
+repositório é `pares_esperados.csv.exemplo`, com nomes fictícios: copie-o como
+`pares_esperados.csv` e troque pelos pares do seu ambiente.
 
 Sempre que a plataforma mudar o padrão dos nomes, acrescente os novos pares aqui
 e rode a validação: ela aponta na hora se algum par deixou de ser reconhecido.
